@@ -108,6 +108,12 @@ The EVA-UI sources were installed with
 - 1080p+ is the design target; smaller windows compress panels.
 - History is per-origin `localStorage`; the portable exe and the web build keep separate stores.
 
+## How this was built
+
+This project was built in a **DeepSeek Harness** session, pairing **Hy4** and **DeepSeek** models:
+Hy4 drove the initial EVA-UI redesign and implementation, and DeepSeek handled the later iteration,
+debugging and release work. Design direction and in-game acceptance testing stayed human-driven.
+
 ## License & credits
 
 - Original dashboard: [lassombra/nucleares_dashboard](https://github.com/lassombra/nucleares_dashboard), MIT.
