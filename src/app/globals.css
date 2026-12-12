@@ -1,0 +1,20 @@
+@import "tailwindcss";
+
+/* EVA-UI supplies every color/type token on .eu-shell. The page-level values
+   here only prevent a white flash before the EVA stylesheets are applied. */
+:root {
+  --background: #060405;
+  --foreground: #f4e8dc;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+}
+
+html, body {
+  background: #060405;
+  color: #f4e8dc;
+  margin: 0;
+  overflow: hidden;
+}
