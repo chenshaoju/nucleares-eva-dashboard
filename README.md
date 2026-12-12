@@ -30,7 +30,7 @@ loop telemetry, and ships as a portable Windows `.exe`.
 
 ## Quick start (players)
 
-1. Download `nucleares-dashboard 0.1.0.exe` from [Releases](../../releases).
+1. Download [`nucleares-dashboard-0.1.0-portable.exe`](https://github.com/chenshaoju/nucleares-eva-dashboard/releases/download/v0.1.0/nucleares-dashboard-0.1.0-portable.exe) from [Releases](https://github.com/chenshaoju/nucleares-eva-dashboard/releases).
 2. In Nucleares, open the **Status tablet → webserver** (default `localhost:8785`).
 3. Run the exe. It switches to `LIVE FEED` automatically; without the webserver it shows `DEMO FEED`.
 4. Press **F11** for fullscreen. Designed for 1080p and larger.
