@@ -26,6 +26,14 @@ jobs:
       - name: Build portable exe
         run: npm run make
 
+      - name: Normalize exe name
+        shell: pwsh
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $exe = Get-ChildItem out/make -Filter *.exe | Select-Object -First 1
+          if (-not $exe) { throw "no exe produced" }
+          Rename-Item -Path $exe.FullName -NewName "nucleares-dashboard-$version-portable.exe"
+
       - name: Upload exe artifact
         uses: actions/upload-artifact@v4
         with:
