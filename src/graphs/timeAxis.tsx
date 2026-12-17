@@ -26,8 +26,6 @@ function roundDateToNearestSecond(date:Date) {
     return rounded;
 }
 export default function TimeAxis(props: { width: number, height: number, domain: Date[], range: number[], y:number }) {
-    const domainString = props.domain.map(formatMinutesSeconds).join("-");
-    const rangeString = props.range.join("-");
     const spanSeconds = Math.abs(props.domain[1].getTime() - props.domain[0].getTime()) / 1000;
     const ticks = useMemo(() => {
         const xScale = scaleTime()
@@ -40,9 +38,7 @@ export default function TimeAxis(props: { width: number, height: number, domain:
                 value,
                 xOffset: xScale(value)
             }))
-    }, [
-        domainString, rangeString
-    ])
+    }, [props.domain, props.range])
     return <svg y={props.y}>
         <path d={[
             "M", props.range[0], 6,

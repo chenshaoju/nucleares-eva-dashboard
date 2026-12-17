@@ -17,20 +17,25 @@ loop telemetry, and ships as a portable Windows `.exe`.
 
 - **Live telemetry** — polls `http://localhost:8785` once a second, keeps the last **600 samples**
   (deduplicated by the game's `TIME_STAMP`), and persists them in `localStorage` across restarts.
+  Polls have a 1.5 s deadline and a single in-flight request; malformed snapshots are rejected
+  instead of crashing the page, and old stored histories are sanitised on load.
 - **EVA control room** — `EvaShell` + `EvaHexField` (A.T. FIELD MONITOR), `EvaLineChart` /
   `EvaAreaChart`, `EvaMeter`, `EvaLevelBars`, `EvaStatTile`, `EvaStatusPlate`, `EvaSevenSegText`,
   plus EVA's data table / badge / alert markup. Three themes: `original`, `modern`, `mono`.
 - **Honest scaling** — every chart auto-fits the **min…max of the visible range** (600/180/60),
   with adaptive decimal precision; slow drifts around a large offset stay readable.
 - **Game-time clock** — the 7-segment display reads the in-game `TIME` / `TIME_DAY`
-  (`DAY 1167 · 00:05`), not wall-clock time.
+  (`DAY 1167 · 00:05`), not wall-clock time; the EVA chart x-axis uses the same game clock.
+- **Consistent alarms** — SG/vacuum/condenser/temperature rows aggregate into SYSTEM STATE and
+  AL-00; generators honour `GENERATOR_n_BREAKER` (true = breaker open/not connected); the top
+  alarm is no longer silent while a sector row is CRITICAL.
 - **Demo mode** — with no webserver the dashboard falls back to a bundled 600-point sample
   (or press `D` / `?demo=1`), so the UI can be evaluated offline.
 - **Single-file Windows build** — electron-forge + portable NSIS maker.
 
 ## Quick start (players)
 
-1. Download [`nucleares-dashboard-0.1.0-portable.exe`](https://github.com/chenshaoju/nucleares-eva-dashboard/releases/download/v0.1.0/nucleares-dashboard-0.1.0-portable.exe) from [Releases](https://github.com/chenshaoju/nucleares-eva-dashboard/releases).
+1. Download [`nucleares-dashboard-0.2.0-portable.exe`](https://github.com/chenshaoju/nucleares-eva-dashboard/releases/download/v0.2.0/nucleares-dashboard-0.2.0-portable.exe) from [Releases](https://github.com/chenshaoju/nucleares-eva-dashboard/releases).
 2. In Nucleares, open the **Status tablet → webserver** (default `localhost:8785`).
 3. Run the exe. It switches to `LIVE FEED` automatically; without the webserver it shows `DEMO FEED`.
 4. Press **F11** for fullscreen. Designed for 1080p and larger.
@@ -54,24 +59,30 @@ loop telemetry, and ships as a portable Windows `.exe`.
 | VESSEL FILL / VACUUM | SG fill %, condenser fill %, `CONDENSER_VACUUM` | per-column minimums: 50 / 35 / 80 % |
 | SECTOR TELEMETRY | 13 rows | per-vessel status, `STANDBY` before critical mass |
 | A.T. FIELD MONITOR | `CORE_TEMP` driven | standby / active / breach |
-| SYNCHRO RATIO | Σ`GENERATOR_n_KW` / `POWER_DEMAND_MW` | generator output vs grid demand |
+| SYNCHRO RATIO | Σ connected `GENERATOR_n_KW` / `POWER_DEMAND_MW` | generators with an open breaker are excluded; `BREAKER=true` means open/not connected |
 | Clock | `TIME`, `TIME_DAY` | in-game world time |
 
 History resets automatically when the in-game clock rewinds (new game / save load), so old-run
-data cannot flatten the auto-scale.
+data cannot flatten the auto-scale. Stored histories are throttled (at most one write every 2 s),
+validated, and flushed when the window closes.
 
 ## Build from source
 
 Requirements: **Node.js 20+**, npm, Windows (for the portable exe).
 
 ```bash
-npm install
+npm ci
 # npm 11 gates install scripts; approve the ones electron/tailwind need:
 npm install-scripts approve electron @tailwindcss/oxide electron-winstaller   # npm 11 only
+# approve only marks the scripts; make sure the Electron/tailwind binaries are present:
+npm rebuild electron @tailwindcss/oxide electron-winstaller
 
 npm run dev      # Next.js dev server at http://localhost:3000
+npm run lint
+npm run typecheck
+npm test         # Vitest unit tests for chart math, telemetry and status rules
 npm run build    # static export to out/
-npm run make     # portable exe -> out/make/nucleares-dashboard 0.1.0.exe
+npm run make     # portable exe -> out/make/nucleares-dashboard 0.2.0.exe
 ```
 
 `forge.config.js` has a `generateAssets` hook: `npm run make` builds the Next.js export and copies
@@ -83,9 +94,13 @@ npm run make     # portable exe -> out/make/nucleares-dashboard 0.1.0.exe
 
 ```
 src/app/                 page.tsx, layout, globals, eva-dashboard.css
+src/app/useLocalStorageState.ts  validated, throttled persistence hook
 src/components/evangelion/  EVA-UI sources (shadcn registry copy, MIT)
 src/graphs/              upstream d3 stacked-bar engine (restyled)
-src/lib/telemetry.ts     endpoint, DataPoint, palettes, graph configs
+src/lib/telemetry.ts     endpoint, DataPoint, snapshot/history validation, palettes, graph configs
+src/lib/status.ts        vessel/core/generator thresholds and alarm aggregation
+src/lib/chart-math.ts    shared auto-domain / tick-precision helpers
+src/lib/*.test.ts        Vitest unit tests
 src/demo/                600-point sample feed
 src-electron/            Electron main + preload (F11 IPC)
 tools/                   demo generator, mock webserver, screenshot helper
@@ -95,7 +110,8 @@ The EVA-UI sources were installed with
 `npx shadcn@latest add https://www.ff.bio/r/eva-all.json` and then patched locally:
 
 - `area-chart.tsx` / `line-chart.tsx`: `autoScale` domain (min…max + padding), adaptive tick
-  precision, measured plot height, pointer/tooltip fixes, range-switch hover guard.
+  precision, measured plot height, pointer/tooltip fixes, range-switch hover guard, and an
+  area fill baseline that works for negative ranges (REACTIVITY is `-5` before critical mass).
 - `level-bars.tsx`: per-column `threshold` with a marker per column.
 - `seven-seg.tsx`: `EvaSevenSegText` for arbitrary text such as `19:44`.
 
@@ -105,8 +121,16 @@ The EVA-UI sources were installed with
   average of core-temperature change clamped to ±5, not physics reactivity. `CORE_FACTOR` is the
   game's actual fission rate if you need it.
 - `CONDENSER_VACUUM` is 0…1; 100 % means vacuum held, so the VAC bar is red below 80 %.
+- `CORE-01` does not alarm on low temperature: 18.7 °C during a cold shutdown is normal. The
+  table uses 330 °C as CAUTION and 340 °C as the alarm/limit line.
+- `GENERATOR_n_BREAKER` is **true when the breaker is open**, i.e. not connected to the grid
+  (confirmed against `auto_nuke`'s `get_is_connected`). Disconnected or idle generators show
+  STANDBY in SECTOR TELEMETRY and are excluded from the SYNCHRO RATIO numerator.
 - 1080p+ is the design target; smaller windows compress panels.
 - History is per-origin `localStorage`; the portable exe and the web build keep separate stores.
+- The bundled exe is unsigned, so Windows SmartScreen may show a warning on first launch.
+- `npm install` needs network access for the Google Fonts downloaded by `next/font/google` during
+  the build; the built exe itself runs offline.
 
 ## How this was built
 

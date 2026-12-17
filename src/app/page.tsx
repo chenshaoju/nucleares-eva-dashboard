@@ -15,8 +15,14 @@ import {BarGraph} from "@/graphs/barGraph";
 import useLocalStorageState from "@/app/useLocalStorageState";
 import {
     clamp, combineHistory, createD3Graphs, ENDPOINT, EVA_PALETTE, parseSnapshot,
-    toAreaData, type DataPoint,
+    sanitizeHistory, toAreaData, type DataPoint,
 } from "@/lib/telemetry";
+import {
+    CORE_TEMP_LIMIT, CORE_TEMP_WARN, CONDENSER_CAPACITY, RETENTION_TANK_CAPACITY, SG_CAPACITY,
+    criticalityStatus, condenserStatus, coreTempStatus, fillPct, generatorStatus,
+    isGeneratorConnected, retentionStatus, sgStatus, vacuumPct, vacuumStatus, worstStatus,
+    type RowStatus,
+} from "@/lib/status";
 import {DEMO_HISTORY, demoPointAt, DEMO_STEP_SECONDS} from "@/demo/sampleHistory";
 import "./eva-dashboard.css";
 
@@ -26,43 +32,7 @@ const RANGES = [
     {label: '60', points: 60},
 ];
 
-type RowStatus = 'mint' | 'emergency' | 'blue' | 'muted';
 type SectorRow = {code: string; sector: string; value: string; status: RowStatus};
-
-// Vessel capacities (L) as used by the game / auto_nuke's Vessels module.
-const SG_CAPACITY = 60_000;
-const CONDENSER_CAPACITY = 360_000;
-const RETENTION_TANK_CAPACITY = 2_000;
-const fillPct = (volume: number, capacity: number) => clamp((volume / capacity) * 100, 0, 100);
-const vacuumPct = (vacuum: number) => clamp(vacuum * 100, 0, 100);
-/** Steam generator: 50–70% is the normal band, 65% is the fill target. */
-const sgStatus = (volume: number): RowStatus =>
-    volume < SG_CAPACITY * 0.4 ? 'emergency'
-    : volume < SG_CAPACITY * 0.5 || volume > SG_CAPACITY * 0.7 ? 'blue'
-    : 'mint';
-const condenserStatus = (volume: number): RowStatus =>
-    volume < CONDENSER_CAPACITY * 0.3 || volume > CONDENSER_CAPACITY * 0.75 ? 'emergency'
-    : volume < CONDENSER_CAPACITY * 0.35 || volume > CONDENSER_CAPACITY * 0.65 ? 'blue'
-    : 'mint';
-/** Vacuum retention tank is held around 50% (auto_nuke target_fill_ratio 0.5). */
-const retentionStatus = (volume: number): RowStatus =>
-    volume < RETENTION_TANK_CAPACITY * 0.15 || volume > RETENTION_TANK_CAPACITY * 0.85 ? 'emergency'
-    : volume < RETENTION_TANK_CAPACITY * 0.3 || volume > RETENTION_TANK_CAPACITY * 0.7 ? 'blue'
-    : 'mint';
-/** Condenser vacuum: 100% is a healthy vacuum, 0% means vacuum lost. */
-const vacuumStatus = (vacuum: number): RowStatus =>
-    vacuum < 0.5 ? 'emergency' : vacuum < 0.8 ? 'blue' : 'mint';
-/**
- * The game's REACTIVITY gauge and its API variable CORE_STATE_CRITICALITY are
- * the same reading. Internally the game computes it as a 20-sample average of
- * core-temperature change clamped to ±5 (auto_nuke, CMotorReactor.cs:3933);
- * panel text follows the game's name, the tooltip/caption keeps the ±5 note.
- */
-const criticalityStatus = (v: number, criticalMassReached: boolean): RowStatus =>
-    !criticalMassReached ? 'muted'
-    : Math.abs(v) >= 4.5 ? 'emergency'
-    : Math.abs(v) >= 2 ? 'blue'
-    : 'mint';
 
 function panelHead(code: string, title: string, jp: string) {
     return (
@@ -77,35 +47,42 @@ function panelHead(code: string, title: string, jp: string) {
 function buildSectorRows(d: DataPoint | null): SectorRow[] {
     if (!d) return [];
     const ok: RowStatus = 'mint';
-    const caution = (v: number, lo: number, hi: number): RowStatus =>
-        v > hi ? 'emergency' : v < lo ? 'blue' : ok;
     const kL = (v: number) => `${(v / 1000).toFixed(1)} kL`;
+    const vacuum = d.CONDENSER_VACUUM ?? 0;
+    const genStatus = (kw: number, breaker?: boolean) => generatorStatus(kw, breaker);
     return [
-        {code: 'CORE-01', sector: 'REACTOR CORE', value: `${d.CORE_TEMP.toFixed(1)} °C`, status: caution(d.CORE_TEMP, 275, 330)},
-        {code: 'CORE-02', sector: 'REACTIVITY', value: d.CORE_STATE_CRITICALITY.toFixed(3), status: criticalityStatus(d.CORE_STATE_CRITICALITY, d.CORE_CRITICAL_MASS_REACHED)},
+        {code: 'CORE-01', sector: 'REACTOR CORE', value: `${d.CORE_TEMP.toFixed(1)} °C`, status: coreTempStatus(d.CORE_TEMP)},
+        {code: 'CORE-02', sector: 'REACTIVITY', value: d.CORE_STATE_CRITICALITY.toFixed(3), status: criticalityStatus(d.CORE_STATE_CRITICALITY, d.CORE_CRITICAL_MASS_REACHED ?? false)},
         {code: 'CORE-03', sector: 'IODINE / XENON', value: `${d.CORE_IODINE_CUMULATIVE.toFixed(0)} / ${d.CORE_XENON_CUMULATIVE.toFixed(0)}`, status: ok},
         {code: 'SG-01', sector: 'STEAM GEN 1', value: `${kL(d.COOLANT_SEC_0_LIQUID_VOLUME)} · ${fillPct(d.COOLANT_SEC_0_LIQUID_VOLUME, SG_CAPACITY).toFixed(0)}%`, status: sgStatus(d.COOLANT_SEC_0_LIQUID_VOLUME)},
         {code: 'SG-02', sector: 'STEAM GEN 2', value: `${kL(d.COOLANT_SEC_1_LIQUID_VOLUME)} · ${fillPct(d.COOLANT_SEC_1_LIQUID_VOLUME, SG_CAPACITY).toFixed(0)}%`, status: sgStatus(d.COOLANT_SEC_1_LIQUID_VOLUME)},
         {code: 'SG-03', sector: 'STEAM GEN 3', value: `${kL(d.COOLANT_SEC_2_LIQUID_VOLUME)} · ${fillPct(d.COOLANT_SEC_2_LIQUID_VOLUME, SG_CAPACITY).toFixed(0)}%`, status: sgStatus(d.COOLANT_SEC_2_LIQUID_VOLUME)},
         {code: 'CND-01', sector: 'CONDENSER', value: `${kL(d.CONDENSER_VOLUME)} · ${fillPct(d.CONDENSER_VOLUME, CONDENSER_CAPACITY).toFixed(0)}%`, status: condenserStatus(d.CONDENSER_VOLUME)},
-        {code: 'CND-02', sector: 'COND VACUUM', value: `${vacuumPct(d.CONDENSER_VACUUM).toFixed(0)}%`, status: vacuumStatus(d.CONDENSER_VACUUM)},
+        {code: 'CND-02', sector: 'COND VACUUM', value: `${vacuumPct(vacuum).toFixed(0)}%`, status: vacuumStatus(vacuum)},
         {code: 'VAC-01', sector: 'RETENTION TANK', value: `${kL(d.VACUUM_RETENTION_TANK_VOLUME)} · ${fillPct(d.VACUUM_RETENTION_TANK_VOLUME, RETENTION_TANK_CAPACITY).toFixed(0)}%`, status: retentionStatus(d.VACUUM_RETENTION_TANK_VOLUME)},
-        {code: 'GEN-01', sector: 'TURBO GEN 1', value: `${(d.GENERATOR_0_KW / 1000).toFixed(0)} MW`, status: ok},
-        {code: 'GEN-02', sector: 'TURBO GEN 2', value: `${(d.GENERATOR_1_KW / 1000).toFixed(0)} MW`, status: ok},
-        {code: 'GEN-03', sector: 'TURBO GEN 3', value: `${(d.GENERATOR_2_KW / 1000).toFixed(0)} MW`, status: ok},
+        {code: 'GEN-01', sector: 'TURBO GEN 1', value: `${(d.GENERATOR_0_KW / 1000).toFixed(0)} MW`, status: genStatus(d.GENERATOR_0_KW, d.GENERATOR_0_BREAKER)},
+        {code: 'GEN-02', sector: 'TURBO GEN 2', value: `${(d.GENERATOR_1_KW / 1000).toFixed(0)} MW`, status: genStatus(d.GENERATOR_1_KW, d.GENERATOR_1_BREAKER)},
+        {code: 'GEN-03', sector: 'TURBO GEN 3', value: `${(d.GENERATOR_2_KW / 1000).toFixed(0)} MW`, status: genStatus(d.GENERATOR_2_KW, d.GENERATOR_2_BREAKER)},
         {code: 'GRID-00', sector: 'POWER DEMAND', value: `${d.POWER_DEMAND_MW.toFixed(0)} MW`, status: ok},
     ];
 }
 
 const HistoryGraph: React.FC = () => {
     // Live history keeps the upstream key 'history'; demo history is isolated.
-    const [liveHistory, setLiveHistory] = useLocalStorageState<DataPoint[]>('history', []);
-    const [demoHistory, setDemoHistory] = useLocalStorageState<DataPoint[]>('history-demo', DEMO_HISTORY);
-    const [theme, setTheme] = useLocalStorageState<EvaTheme>('eva-theme', 'original');
+    const [liveHistory, setLiveHistory] = useLocalStorageState<DataPoint[]>('history', [], {
+        deserialize: sanitizeHistory,
+        throttleMs: 2000,
+    });
+    const [demoHistory, setDemoHistory] = useLocalStorageState<DataPoint[]>('history-demo', DEMO_HISTORY, {
+        deserialize: sanitizeHistory,
+        throttleMs: 2000,
+    });
+    const [theme, setTheme] = useLocalStorageState<EvaTheme>('eva-theme', 'original', {throttleMs: 300});
     const [connected, setConnected] = useState<boolean>(false);
     const [demoForced, setDemoForced] = useState<boolean>(false);
     const [liveClock, setLiveClock] = useState<{time: string; day: number}>({time: '--:--', day: 0});
     const demoCursor = useRef<number>(DEMO_HISTORY.length);
+    const lastTimestampRef = useRef<number>(0);
     const demoActive = demoForced || !connected;
 
     // ?demo=1 forces the sample feed even when the webserver is up.
@@ -116,39 +93,61 @@ const HistoryGraph: React.FC = () => {
 
     // Unchanged upstream behaviour: poll the Status tablet webserver once a second.
     useEffect(() => {
-        let lastTimestamp = 0;
+        let inFlight = false;
+        let cancelled = false;
+        let activeController: AbortController | null = null;
         const fetchData = async () => {
+            if (inFlight) return;
+            inFlight = true;
+            const controller = new AbortController();
+            activeController = controller;
+            const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(1500)]);
             try {
-                const res = await fetch(ENDPOINT);
+                const res = await fetch(ENDPOINT, {signal, cache: 'no-store'});
                 if (!res.ok) {
-                    setConnected(false);
+                    if (!cancelled) setConnected(false);
                 } else {
                     const data = await res.json();
-                    setConnected(true);
-                    setLiveClock({
-                        time: String(data.values.TIME ?? '--:--'),
-                        day: Number(data.values.TIME_DAY ?? 0),
-                    });
-                    if (data.values.TIME_STAMP != lastTimestamp) {
-                        const point = parseSnapshot(data.values);
-                        setLiveHistory(prev => {
-                            const last = prev.length ? prev[prev.length - 1].timestamp : 0;
-                            // A save load / new game rewinds the in-game clock. Start a fresh
-                            // window instead of mixing the old game into the 600-point range,
-                            // which would flatten the iodine/xenon auto-scale.
-                            if (last > 0 && point.timestamp + 5 < last) return [point];
-                            return combineHistory(point)(prev);
-                        });
-                        lastTimestamp = data.values.TIME_STAMP;
+                    const point = parseSnapshot(data?.values);
+                    if (!point) {
+                        if (!cancelled) setConnected(false);
+                    } else {
+                        if (!cancelled) {
+                            setConnected(true);
+                            setLiveClock({
+                                time: point.TIME ?? '--:--',
+                                day: point.TIME_DAY ?? 0,
+                            });
+                        }
+                        if (point.timestamp !== lastTimestampRef.current) {
+                            if (!cancelled) {
+                                setLiveHistory(prev => {
+                                    const last = prev.length ? prev[prev.length - 1].timestamp : 0;
+                                    // A save load / new game rewinds the in-game clock. Start a fresh
+                                    // window instead of mixing the old game into the 600-point range,
+                                    // which would flatten the iodine/xenon auto-scale.
+                                    if (last > 0 && point.timestamp + 5 < last) return [point];
+                                    return combineHistory(point)(prev);
+                                });
+                            }
+                            lastTimestampRef.current = point.timestamp;
+                        }
                     }
                 }
             } catch {
-                setConnected(false);
+                if (!cancelled) setConnected(false);
+            } finally {
+                if (activeController === controller) activeController = null;
+                inFlight = false;
             }
         };
         fetchData();
         const interval = setInterval(fetchData, 1000);
-        return () => clearInterval(interval);
+        return () => {
+            cancelled = true;
+            clearInterval(interval);
+            activeController?.abort();
+        };
     }, [setLiveHistory]);
 
     // Demo feed keeps the same 600-point window and 1-second cadence.
@@ -183,11 +182,9 @@ const HistoryGraph: React.FC = () => {
     useEffect(() => {
         const handleKeyDown = (e: KeyboardEvent) => {
             if (e.key === "F11") {
-                // @ts-ignore
                 if (window?.electron) {
                     e.preventDefault();
                 }
-                // @ts-ignore
                 window?.electron?.ipcRenderer?.send?.("toggle-fullscreen");
             } else if (e.key === 't' || e.key === 'T') {
                 cycleTheme();
@@ -206,6 +203,8 @@ const HistoryGraph: React.FC = () => {
             setDemoHistory(DEMO_HISTORY);
         } else {
             setLiveHistory([]);
+            // Allow the next poll to re-add the current point even while the game is paused.
+            lastTimestampRef.current = 0;
         }
     }, [demoActive, setDemoHistory, setLiveHistory]);
 
@@ -216,8 +215,9 @@ const HistoryGraph: React.FC = () => {
     const d3Graphs = useMemo(() => createD3Graphs(palette), [palette]);
     const areaData = useMemo(() => toAreaData(history), [history]);
     const rows = useMemo(() => buildSectorRows(current), [current]);
-    // Demo samples advance one in-game minute each; the live feed supplies TIME/TIME_DAY directly.
+    // Prefer the game clock stored on the sample; fall back to the old demo/live paths.
     const gameClock = useMemo(() => {
+        if (current?.TIME) return { time: current.TIME, day: current.TIME_DAY ?? 0 };
         if (!demoActive || !current) return liveClock;
         const minutes = Math.round((current.timestamp - DEMO_HISTORY[0].timestamp) / 60);
         const total = 19 * 60 + 44 + minutes;
@@ -229,17 +229,44 @@ const HistoryGraph: React.FC = () => {
 
     const coreTemp = current?.CORE_TEMP ?? 0;
     const criticality = current?.CORE_STATE_CRITICALITY ?? 0;
-    const genMW = current ? (current.GENERATOR_0_KW + current.GENERATOR_1_KW + current.GENERATOR_2_KW) / 1000 : 0;
+    const genKw = [current?.GENERATOR_0_KW ?? 0, current?.GENERATOR_1_KW ?? 0, current?.GENERATOR_2_KW ?? 0];
+    const genBreakers = [current?.GENERATOR_0_BREAKER, current?.GENERATOR_1_BREAKER, current?.GENERATOR_2_BREAKER];
+    const connectedGenKw = genKw.reduce((sum, kw, i) => sum + (isGeneratorConnected(genBreakers[i]) ? kw : 0), 0);
+    const genMW = connectedGenKw / 1000;
+    const genOnline = genKw.reduce((n, kw, i) => n + (isGeneratorConnected(genBreakers[i]) && kw > 1000 ? 1 : 0), 0);
     const demandMW = current?.POWER_DEMAND_MW ?? 0;
     const syncRatio = demandMW > 0 ? clamp((genMW / demandMW) * 100, 0, 120) : 0;
-    const breach = coreTemp > 330;
+    const breach = coreTemp > CORE_TEMP_LIMIT;
+    const coreTone: EvaStatTone = coreTemp > CORE_TEMP_LIMIT ? 'alert' : coreTemp > CORE_TEMP_WARN ? 'warn' : 'default';
     // Keep the A.T. field legible when cold (previously it bottomed out at 8%);
     // sqrt lifts the low end while still leaving headroom for a hot core.
-    const intensity = clamp(60 + 40 * Math.sqrt(Math.max(0, coreTemp) / 340), 60, 100);
+    const intensity = clamp(60 + 40 * Math.sqrt(Math.max(0, coreTemp) / CORE_TEMP_LIMIT), 60, 100);
 
     const feedTone: EvaStatusTone = demoActive ? (connected ? 'warn' : 'alert') : 'ok';
     const feedLabel = demoActive ? (connected ? 'DEMO FEED' : 'LINK LOST') : 'LIVE FEED';
-    const readTone: EvaStatTone = breach ? 'alert' : syncRatio < 90 ? 'warn' : 'ok';
+    const systemStatus = worstStatus(rows.map(r => r.status));
+    const systemTone: EvaStatusTone = systemStatus === 'emergency' ? 'alert'
+        : systemStatus === 'blue' ? 'warn'
+        : systemStatus === 'mint' ? 'ok'
+        : 'neutral';
+    const systemLabel = systemStatus === 'emergency' ? 'ALERT'
+        : systemStatus === 'blue' ? 'CAUTION'
+        : systemStatus === 'mint' ? 'NOMINAL'
+        : 'STANDBY';
+    const systemJp = systemStatus === 'emergency' ? '警報'
+        : systemStatus === 'blue' ? '注意'
+        : systemStatus === 'mint' ? '正常'
+        : '待機';
+    const hasGridReference = demandMW > 0;
+    const noGeneration = hasGridReference && genMW <= 0;
+    const ratioOut = hasGridReference && genMW > 0 && (syncRatio < 90 || syncRatio > 110);
+    const phaseTone: EvaStatusTone = !hasGridReference ? 'neutral' : noGeneration ? 'neutral' : ratioOut ? 'warn' : 'ok';
+    const phaseLabel = !hasGridReference ? 'STANDBY' : noGeneration ? 'NO OUTPUT' : syncRatio < 90 ? 'UNDER' : syncRatio > 110 ? 'OVER' : 'IN PHASE';
+    const phaseJp = phaseTone === 'ok' ? '同期' : phaseTone === 'warn' ? '偏差' : '待機';
+    const readTone: EvaStatTone = phaseTone === 'warn' ? 'warn' : phaseTone === 'ok' ? 'ok' : 'default';
+    const criticalCount = rows.filter(r => r.status === 'emergency').length;
+    const cautionCount = rows.filter(r => r.status === 'blue').length;
+    const alertVariant = !connected || (!demoForced && systemStatus === 'emergency') ? 'emergency' : 'nominal';
 
     return (
         <EvaShell theme={activeTheme} className="nerv-shell">
@@ -308,7 +335,7 @@ const HistoryGraph: React.FC = () => {
                             {panelHead('ST-00', 'SYSTEM STATE', '系統状態')}
                             <div className="nerv-panel-body">
                                 <div className="nerv-status-grid">
-                                    <EvaStatusPlate tone={breach ? 'alert' : 'ok'} label={breach ? 'ALERT' : 'NOMINAL'} labelJp={breach ? '警報' : '正常'} live={false}/>
+                                    <EvaStatusPlate tone={systemTone} label={systemLabel} labelJp={systemJp} live={false}/>
                                     <EvaStatusPlate tone={connected ? 'ok' : 'warn'} label={connected ? 'LINK OK' : 'NO LINK'} labelJp="回線" live={false}/>
                                 </div>
                                 <div className="nerv-status-note">600 SAMPLE WINDOW · 1s POLL · LOCALSTORAGE PERSISTED</div>
@@ -329,7 +356,7 @@ const HistoryGraph: React.FC = () => {
                                 {label: 'REACTIVITY', value: criticality.toFixed(3), tone: 'mint'},
                                 {label: 'SAMPLES', value: String(history.length), tone: 'amber'},
                             ]}
-                            limit={340} alarm={['CORE TEMP HIGH', 'DANGER']}
+                            limit={CORE_TEMP_LIMIT} alarm={['CORE TEMP HIGH', 'DANGER']}
                             legend ticks={6} autoScale
                         />
                     </div>
@@ -359,7 +386,7 @@ const HistoryGraph: React.FC = () => {
                     </div>
 
                     <div className="nerv-d3-grid">
-                        {d3Graphs.map((g, i) => (
+                        {d3Graphs.map((g) => (
                             <div className="nerv-panel nerv-d3-panel" key={g.code}>
                                 {panelHead(g.code, g.label, g.jp)}
                                 <div className="nerv-panel-body">
@@ -385,16 +412,14 @@ const HistoryGraph: React.FC = () => {
                             <div className="eu-sync-title">SYNCHRONIZATION <span className="eu-sync-title-jp">同期</span></div>
                             <div className="eu-sync-source">
                                 <span>NUCLEARES-01 · PHASE MONITOR</span>
-                                <span className="eu-sync-meta">3 GEN · REF GRID DEMAND · LIMIT ±10%</span>
+                                <span className="eu-sync-meta">{genOnline}/3 GEN · REF GRID DEMAND · LIMIT ±10%</span>
                             </div>
-                            <EvaStatusPlate tone={readTone === 'alert' ? 'alert' : readTone === 'warn' ? 'warn' : 'ok'}
-                                            label={readTone === 'alert' ? 'OUT OF PHASE' : readTone === 'warn' ? 'PHASE DRIFT' : 'IN PHASE'}
-                                            labelJp={readTone === 'ok' ? '同期' : '位相偏差'}/>
+                            <EvaStatusPlate tone={phaseTone} label={phaseLabel} labelJp={phaseJp}/>
                         </div>
                         <div className="eu-sync-readouts nerv-readouts">
-                            <EvaStatTile label="CORE TEMP" labelJp="炉心温度" value={coreTemp.toFixed(1)} unit="°C" caption="LIMIT 340 °C" tone={breach ? 'alert' : 'default'}/>
+                            <EvaStatTile label="CORE TEMP" labelJp="炉心温度" value={coreTemp.toFixed(1)} unit="°C" caption="LIMIT 340 °C" tone={coreTone}/>
                             <EvaStatTile label="REACTIVITY" labelJp="反応度" value={criticality.toFixed(3)} caption="GAME VALUE · ±5"/>
-                            <EvaStatTile label="GEN OUTPUT" labelJp="発電出力" value={genMW.toFixed(0)} unit="MW" caption="3 UNITS ONLINE" tone={readTone}/>
+                            <EvaStatTile label="GEN OUTPUT" labelJp="発電出力" value={genMW.toFixed(0)} unit="MW" caption={`${genOnline}/3 UNITS ONLINE`} tone={readTone}/>
                             <EvaStatTile label="POWER DEMAND" labelJp="電力需要" value={demandMW.toFixed(0)} unit="MW" caption="GRID REFERENCE"/>
                         </div>
                     </div>
@@ -407,7 +432,7 @@ const HistoryGraph: React.FC = () => {
                                 label="GEN OUTPUT / GRID DEMAND" showValue ticks segments={20}
                                 formatValue={(v) => `${v.toFixed(1)}%`}
                             />
-                            <div className="nerv-meter-caption">3 UNITS ONLINE · LIMIT ±10% · {activeTheme.toUpperCase()} THEME</div>
+                            <div className="nerv-meter-caption">{genOnline}/3 UNITS ONLINE · LIMIT ±10% · {activeTheme.toUpperCase()} THEME</div>
                         </div>
                     </div>
 
@@ -441,7 +466,7 @@ const HistoryGraph: React.FC = () => {
                     <div className="nerv-panel nerv-alert-panel">
                         {panelHead('AL-00', 'ALERT STATUS PLATE', '警報表示')}
                         <div className="nerv-panel-body">
-                            <div className="eu-alert nerv-alert" data-variant={!connected ? 'emergency' : 'nominal'}>
+                            <div className="eu-alert nerv-alert" data-variant={alertVariant}>
                                 <div className="eu-alert-rail"/>
                                 <div className="eu-alert-body">
                                     <div className="eu-alert-head">
@@ -449,6 +474,8 @@ const HistoryGraph: React.FC = () => {
                                         <span className="eu-alert-title">
                                             {!connected ? 'FAILED TO CONNECT TO THE NUCLEARES WEBSERVER'
                                                 : demoForced ? 'DEMO FEED ACTIVE'
+                                                : systemStatus === 'emergency' ? `SYSTEM ALERT · ${criticalCount} CRITICAL`
+                                                : systemStatus === 'blue' ? `SYSTEM CAUTION · ${cautionCount}`
                                                 : 'WEBSERVER LINK ESTABLISHED'}
                                         </span>
                                     </div>
@@ -457,7 +484,11 @@ const HistoryGraph: React.FC = () => {
                                             ? 'Start the webserver from the Status tablet in game. Showing the bundled sample/demo telemetry feed.'
                                             : demoForced
                                                 ? 'Forced sample feed (D or DEMO FEED). The webserver is connected; press D to return to live telemetry.'
-                                                : 'Status tablet webserver · localhost:8785 · 1s poll · live telemetry.'}
+                                                : systemStatus === 'emergency'
+                                                    ? 'One or more rows in SECTOR TELEMETRY are CRITICAL. Check vessel levels, vacuum and core temperature.'
+                                                    : systemStatus === 'blue'
+                                                        ? 'One or more rows in SECTOR TELEMETRY are outside their normal band.'
+                                                        : 'Status tablet webserver · localhost:8785 · 1s poll · live telemetry.'}
                                     </p>
                                 </div>
                             </div>

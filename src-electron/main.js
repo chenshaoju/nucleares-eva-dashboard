@@ -1,21 +1,24 @@
 const { app, BrowserWindow, protocol, net, ipcMain } = require('electron');
 const path = require('path');
+const { fileURLToPath, pathToFileURL } = require('url');
 
 let myWindow = null
 
 const createWindow = () => {
 
     const win = new BrowserWindow({
-        width: 800,
-        height: 600,
+        width: 1600,
+        height: 900,
+        minWidth: 1024,
+        minHeight: 640,
+        backgroundColor: '#060405',
         webPreferences: {
             preload: path.join(__dirname, 'preload.js'),
             contextIsolation: true,
             nodeIntegration: false,
             sandbox: true,
             webSecurity: true,
-            enableRemoteModule: false,
-            devTools: true
+            devTools: process.env.NODE_ENV === 'development'
         }
     })
     if (process.env.NODE_ENV === 'development') {
@@ -45,16 +48,33 @@ if (!gotTheLock) {
     app.whenReady().then(() => {
         protocol.handle('file', (request) => {
             const url = request.url;
-
-            const startOfNext = url.indexOf("/_next/");
-            if (startOfNext == -1) {
-                // Do not modify the request
+            const appDir = path.join(__dirname, 'nextBuild');
+            try {
+                const parsed = new URL(url);
+                const decoded = decodeURIComponent(parsed.pathname);
+                // Until nextjs can output static files that can be loaded from a directory
+                // (see https://github.com/vercel/next.js/discussions/32216) we intercept
+                // /_next/ requests and serve them from nextBuild/_next instead.
+                const marker = "/_next/";
+                const startOfNext = decoded.indexOf(marker);
+                if (startOfNext !== -1) {
+                    const target = path.resolve(appDir, '_next', decoded.slice(startOfNext + marker.length));
+                    const relative = path.relative(appDir, target);
+                    if (!relative || relative.startsWith('..') || path.isAbsolute(relative)) {
+                        return new Response('Not found', {status: 404});
+                    }
+                    return net.fetch(pathToFileURL(target).toString(), {bypassCustomProtocolHandlers: true});
+                }
+                // Only serve files from the generated renderer directory.
+                const filePath = fileURLToPath(parsed);
+                const relative = path.relative(appDir, filePath);
+                if (relative.startsWith('..') || path.isAbsolute(relative)) {
+                    return new Response('Not found', {status: 404});
+                }
                 return net.fetch(url, {bypassCustomProtocolHandlers: true});
+            } catch {
+                return new Response('Bad request', {status: 400});
             }
-            // Until nextjs can output static files that can be loaded from a directory (see https://github.com/vercel/next.js/discussions/32216)
-            // we can either copy our files into the root directory or do this interception here to add the out directory.
-            const new_url = [url.slice(0, "file:///".length), path.join(__dirname, 'nextBuild'), url.slice(startOfNext)].join('');
-            return net.fetch(new_url, {bypassCustomProtocolHandlers: true});
         });
         myWindow = createWindow()
     })

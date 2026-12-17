@@ -2,6 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import "./styles/evangelion-area-chart.css";
+import { adaptiveFormatY, autoDomain, niceMax } from "@/lib/chart-math";
+
+export { adaptiveFormatY, autoDomain, niceMax };
 
 /**
  * EvaAreaChart: an area chart card in the manner of shadcn/ui's area charts
@@ -103,46 +106,6 @@ function bandPath(top: Pt[], base: Pt[], curve: AreaCurve): string {
   return `${up}${back}Z`;
 }
 
-export const niceMax = (v: number) => {
-  if (v <= 0) return 1;
-  const e = Math.pow(10, Math.floor(Math.log10(v)));
-  const f = v / e;
-  return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * e;
-};
-
-/** A padded min..max domain over the visible values (the d3 `extent` idea). */
-export function autoDomain(values: number[]): { min: number; max: number } {
-  let lo = Infinity, hi = -Infinity;
-  for (const v of values) {
-    if (!Number.isFinite(v)) continue;
-    if (v < lo) lo = v;
-    if (v > hi) hi = v;
-  }
-  if (!Number.isFinite(lo)) return { min: 0, max: 1 };
-  const span = hi - lo;
-  const pad = span > 1e-9 ? span * 0.12 : Math.max(Math.abs(hi) * 0.05, 1e-3);
-  return { min: lo - pad, max: hi + pad };
-}
-
-/** Enough decimals that five auto-scaled tick labels don't all read the same. */
-export function adaptiveFormatY(values: number[]): (v: number) => string {
-  let lo = Infinity, hi = -Infinity;
-  for (const v of values) {
-    if (!Number.isFinite(v)) continue;
-    if (v < lo) lo = v;
-    if (v > hi) hi = v;
-  }
-  const span = Number.isFinite(lo) ? hi - lo : 0;
-  const d = span <= 1e-9 ? 3
-    : span >= 1000 ? 0
-    : span >= 100 ? 1
-    : span >= 1 ? 2
-    : span >= 0.01 ? 3
-    : span >= 0.001 ? 4
-    : 5;
-  return (v: number) => v.toFixed(d);
-}
-
 const defaultFormatY = (v: number) => (Math.abs(v) >= 1000 ? `${(v / 1000).toFixed(1)}k` : String(Math.round(v)));
 
 export function EvaAreaChart({
@@ -207,8 +170,13 @@ export function EvaAreaChart({
       : { min: 0, max: expanded ? 1 : niceMax(max * 1.05) };
     const ymin = domain.min, ymax = domain.max, yspan = ymax - ymin || 1;
     const y = (v: number) => padT + ih - ((Math.min(ymax, Math.max(ymin, v)) - ymin) / yspan) * ih;
-    /** The area fill starts at the bottom of the visible domain, never below it. */
-    const fillFloor = Math.max(0, ymin);
+    /**
+     * The area fill starts at the bottom of the visible domain. For autoScale
+     * that is `ymin`, which can be negative (REACTIVITY is -5 before critical
+     * mass); clamping the floor to zero would put it outside the domain and
+     * make y(0) land at the top of the plot.
+     */
+    const fillFloor = ymin;
     const bands = series.map((_, k) => {
       const top: Pt[] = [], base: Pt[] = [];
       vals.forEach((v, i) => {

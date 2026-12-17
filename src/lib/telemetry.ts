@@ -8,7 +8,7 @@ export type DataPoint = {
     CONDENSER_VOLUME: number;
     CONDENSER_VAPOR_VOLUME: number;
     /** 0..1; 1 = full vacuum held. The in-game VACUUM gauge reads this * 100. */
-    CONDENSER_VACUUM: number;
+    CONDENSER_VACUUM?: number;
     COOLANT_SEC_0_LIQUID_VOLUME: number;
     COOLANT_SEC_0_VOLUME: number;
     COOLANT_SEC_1_LIQUID_VOLUME: number;
@@ -18,7 +18,7 @@ export type DataPoint = {
     VACUUM_RETENTION_TANK_VOLUME: number;
     CORE_TEMP: number;
     /** True once the fuel has reached critical mass; CORE_STATE_CRITICALITY is -5 before that. */
-    CORE_CRITICAL_MASS_REACHED: boolean;
+    CORE_CRITICAL_MASS_REACHED?: boolean;
     CORE_STATE_CRITICALITY: number;
     CORE_XENON_CUMULATIVE: number;
     CORE_IODINE_CUMULATIVE: number;
@@ -26,11 +26,78 @@ export type DataPoint = {
     GENERATOR_1_KW: number;
     GENERATOR_2_KW: number;
     POWER_DEMAND_MW: number;
+    /** Breaker state as exposed by the game: true = breaker OPEN (generator not connected). */
+    GENERATOR_0_BREAKER?: boolean;
+    GENERATOR_1_BREAKER?: boolean;
+    GENERATOR_2_BREAKER?: boolean;
+    /** In-game clock string, e.g. "19:44". */
+    TIME?: string;
+    /** In-game day counter. */
+    TIME_DAY?: number;
 };
 
-/** Unchanged from the upstream dashboard. */
-export const ENDPOINT = 'http://localhost:8785/?variable=WEBSERVER_BATCH_GET&value=*condenser_*,*coolant_sec*,VACUUM*,*core*,*time*,POWER_*,GENERATOR_*_KW';
+/** Unchanged from the upstream dashboard, plus the generator breaker flags. */
+export const ENDPOINT = 'http://localhost:8785/?variable=WEBSERVER_BATCH_GET&value=*condenser_*,*coolant_sec*,VACUUM*,*core*,*time*,POWER_*,GENERATOR_*_KW,GENERATOR_*_BREAKER';
 export const HISTORY_LIMIT = 600;
+
+type Raw = Record<string, unknown>;
+
+function toFinite(value: unknown): number | null {
+    if (typeof value === "number") return Number.isFinite(value) ? value : null;
+    if (typeof value === "string" && value.trim() !== "") {
+        const n = Number(value.replace(",", "."));
+        return Number.isFinite(n) ? n : null;
+    }
+    return null;
+}
+
+/** Accepts real booleans, 0/1 and the "True"/"False" strings the single-key API returns. */
+function toBool(value: unknown): boolean | undefined {
+    if (typeof value === "boolean") return value;
+    if (typeof value === "number") return value !== 0;
+    if (typeof value === "string") {
+        const s = value.trim().toLowerCase();
+        if (s === "true" || s === "1") return true;
+        if (s === "false" || s === "0") return false;
+    }
+    return undefined;
+}
+
+/** Build a DataPoint from either a webserver `values` object or a stored history point. */
+function readPoint(raw: Raw, timestamp: number): DataPoint | null {
+    const nums = {
+        CONDENSER_VOLUME: toFinite(raw.CONDENSER_VOLUME),
+        CONDENSER_VAPOR_VOLUME: toFinite(raw.CONDENSER_VAPOR_VOLUME),
+        COOLANT_SEC_0_LIQUID_VOLUME: toFinite(raw.COOLANT_SEC_0_LIQUID_VOLUME),
+        COOLANT_SEC_0_VOLUME: toFinite(raw.COOLANT_SEC_0_VOLUME),
+        COOLANT_SEC_1_LIQUID_VOLUME: toFinite(raw.COOLANT_SEC_1_LIQUID_VOLUME),
+        COOLANT_SEC_1_VOLUME: toFinite(raw.COOLANT_SEC_1_VOLUME),
+        COOLANT_SEC_2_LIQUID_VOLUME: toFinite(raw.COOLANT_SEC_2_LIQUID_VOLUME),
+        COOLANT_SEC_2_VOLUME: toFinite(raw.COOLANT_SEC_2_VOLUME),
+        VACUUM_RETENTION_TANK_VOLUME: toFinite(raw.VACUUM_RETENTION_TANK_VOLUME),
+        CORE_TEMP: toFinite(raw.CORE_TEMP),
+        CORE_STATE_CRITICALITY: toFinite(raw.CORE_STATE_CRITICALITY),
+        CORE_XENON_CUMULATIVE: toFinite(raw.CORE_XENON_CUMULATIVE),
+        CORE_IODINE_CUMULATIVE: toFinite(raw.CORE_IODINE_CUMULATIVE),
+        GENERATOR_0_KW: toFinite(raw.GENERATOR_0_KW),
+        GENERATOR_1_KW: toFinite(raw.GENERATOR_1_KW),
+        GENERATOR_2_KW: toFinite(raw.GENERATOR_2_KW),
+        POWER_DEMAND_MW: toFinite(raw.POWER_DEMAND_MW),
+    };
+    if (Object.values(nums).some((v) => v === null)) return null;
+    const numeric = nums as { [K in keyof typeof nums]: number };
+    return {
+        timestamp,
+        ...numeric,
+        CONDENSER_VACUUM: toFinite(raw.CONDENSER_VACUUM) ?? undefined,
+        CORE_CRITICAL_MASS_REACHED: toBool(raw.CORE_CRITICAL_MASS_REACHED),
+        GENERATOR_0_BREAKER: toBool(raw.GENERATOR_0_BREAKER),
+        GENERATOR_1_BREAKER: toBool(raw.GENERATOR_1_BREAKER),
+        GENERATOR_2_BREAKER: toBool(raw.GENERATOR_2_BREAKER),
+        TIME: typeof raw.TIME === "string" ? raw.TIME : undefined,
+        TIME_DAY: toFinite(raw.TIME_DAY) ?? undefined,
+    };
+}
 
 /** Unchanged semantics: dedupe by TIME_STAMP, keep the last 600 samples. */
 export function combineHistory(param: DataPoint) {
@@ -42,29 +109,36 @@ export function combineHistory(param: DataPoint) {
     };
 }
 
-export function parseSnapshot(values: Record<string, number>): DataPoint {
-    return {
-        timestamp: values.TIME_STAMP,
-        CONDENSER_VOLUME: values.CONDENSER_VOLUME,
-        CONDENSER_VAPOR_VOLUME: values.CONDENSER_VAPOR_VOLUME,
-        CONDENSER_VACUUM: values.CONDENSER_VACUUM ?? 0,
-        COOLANT_SEC_0_LIQUID_VOLUME: values.COOLANT_SEC_0_LIQUID_VOLUME,
-        COOLANT_SEC_0_VOLUME: values.COOLANT_SEC_0_VOLUME,
-        COOLANT_SEC_1_LIQUID_VOLUME: values.COOLANT_SEC_1_LIQUID_VOLUME,
-        COOLANT_SEC_1_VOLUME: values.COOLANT_SEC_1_VOLUME,
-        COOLANT_SEC_2_LIQUID_VOLUME: values.COOLANT_SEC_2_LIQUID_VOLUME,
-        COOLANT_SEC_2_VOLUME: values.COOLANT_SEC_2_VOLUME,
-        VACUUM_RETENTION_TANK_VOLUME: values.VACUUM_RETENTION_TANK_VOLUME,
-        CORE_TEMP: values.CORE_TEMP,
-        CORE_CRITICAL_MASS_REACHED: Boolean(values.CORE_CRITICAL_MASS_REACHED),
-        CORE_STATE_CRITICALITY: values.CORE_STATE_CRITICALITY,
-        CORE_XENON_CUMULATIVE: values.CORE_XENON_CUMULATIVE,
-        CORE_IODINE_CUMULATIVE: values.CORE_IODINE_CUMULATIVE,
-        GENERATOR_0_KW: values.GENERATOR_0_KW,
-        GENERATOR_1_KW: values.GENERATOR_1_KW,
-        GENERATOR_2_KW: values.GENERATOR_2_KW,
-        POWER_DEMAND_MW: values.POWER_DEMAND_MW,
-    };
+/**
+ * Parse one webserver snapshot. Returns null when required fields are missing
+ * or non-finite, so a partially updated game cannot crash the dashboard.
+ */
+export function parseSnapshot(values: unknown): DataPoint | null {
+    if (!values || typeof values !== "object" || Array.isArray(values)) return null;
+    const raw = values as Raw;
+    const timestamp = toFinite(raw.TIME_STAMP);
+    if (timestamp === null) return null;
+    return readPoint(raw, timestamp);
+}
+
+/**
+ * Validate/migrate persisted history. Older releases did not store
+ * CONDENSER_VACUUM / CORE_CRITICAL_MASS_REACHED / TIME; those points are still
+ * valid for the original charts and get undefined for the new optional fields.
+ * Points missing one of the original numeric fields are dropped.
+ */
+export function sanitizeHistory(input: unknown): DataPoint[] {
+    if (!Array.isArray(input)) return [];
+    const result: DataPoint[] = [];
+    for (const item of input) {
+        if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+        const raw = item as Raw;
+        const timestamp = toFinite(raw.timestamp);
+        if (timestamp === null) continue;
+        const point = readPoint(raw, timestamp);
+        if (point) result.push(point);
+    }
+    return result.slice(-HISTORY_LIMIT);
 }
 
 export type EvaPalette = {
@@ -154,10 +228,10 @@ export function createD3Graphs(p: EvaPalette): D3GraphConfig[] {
 
 export const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
-/** 600 history samples -> a labelled x field for the EVA chart components. */
+/** History samples -> labelled rows for the EVA charts (game clock when available). */
 export function toAreaData(history: DataPoint[]) {
     return history.map((d, i) => ({
-        label: `T-${String(history.length - 1 - i).padStart(3, '0')}`,
+        label: d.TIME || `T-${String(history.length - 1 - i).padStart(3, '0')}`,
         temp: d.CORE_TEMP,
         criticality: d.CORE_STATE_CRITICALITY,
         iodine: d.CORE_IODINE_CUMULATIVE,

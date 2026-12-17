@@ -1,4 +1,4 @@
-import type { DataPoint } from "@/lib/telemetry";
+import { sanitizeHistory, type DataPoint } from "@/lib/telemetry";
 import samples from "./sample-history.json";
 
 /**
@@ -7,7 +7,7 @@ import samples from "./sample-history.json";
  * with webSecurity enabled, so fetch() of a local JSON would be blocked).
  * 600 samples = the same 600-point history window the live webserver produces.
  */
-export const DEMO_HISTORY: DataPoint[] = samples as DataPoint[];
+export const DEMO_HISTORY: DataPoint[] = sanitizeHistory(samples);
 export const DEMO_SAMPLE_COUNT = DEMO_HISTORY.length;
 export const DEMO_STEP_SECONDS = 60;
 

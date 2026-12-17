@@ -2,8 +2,6 @@ import {useMemo} from "react";
 import {scaleLinear} from "d3";
 
 export default function RightAxis(props: { domain: number[], range: number[], left: number }) {
-    const domainString = props.domain.join("-");
-    const rangeString = props.range.join("-");
     const ticks = useMemo(() => {
         const scale = scaleLinear()
             .domain(props.domain)
@@ -19,7 +17,7 @@ export default function RightAxis(props: { domain: number[], range: number[], le
                 yOffset: scale(value)
             };
         });
-    }, [domainString, rangeString])
+    }, [props.domain, props.range])
     return <svg x={props.left}>
         <path d={[
             "M", props.range[1], 20,

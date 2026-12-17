@@ -33,6 +33,9 @@ for (let i = 0; i < N; i++) {
   const s0 = sg(0), s1 = sg(1), s2 = sg(2);
   const gen = (k) => 275000 + 23000 * wave(i, 181 + k * 29, k * 1.3) + 6000 * (rnd(i, 20 + k) - 0.5) - 38000 * event;
   const demand = 930 + 34 * wave(i, 227, 0.8) + 6 * (rnd(i, 31) - 0.5);
+  const totalMin = 19 * 60 + 44 + i;
+  const hh = String(Math.floor(totalMin / 60) % 24).padStart(2, "0");
+  const mm = String(totalMin % 60).padStart(2, "0");
 
   samples.push({
     timestamp: BASE + i * STEP,
@@ -54,7 +57,13 @@ for (let i = 0; i < N; i++) {
     GENERATOR_0_KW: round(gen(0), 0),
     GENERATOR_1_KW: round(gen(1), 0),
     GENERATOR_2_KW: round(gen(2), 0),
+    // The game's BREAKER flag is true when the breaker is OPEN (not connected).
+    GENERATOR_0_BREAKER: false,
+    GENERATOR_1_BREAKER: false,
+    GENERATOR_2_BREAKER: false,
     POWER_DEMAND_MW: round(demand),
+    TIME: `${hh}:${mm}`,
+    TIME_DAY: 1166 + Math.floor(totalMin / 1440),
   });
 }
 

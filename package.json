@@ -1,9 +1,14 @@
 {
   "name": "nucleares-dashboard",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
-  "author": "lassombra",
-  "description": "Graphical dashboard for Nucleares, providing visualiazation of trends and statistics.",
+  "author": "Chen Shaoju (fork of lassombra/nucleares_dashboard)",
+  "description": "Nucleares reactor status board with an Evangelion-style EVA-UI control-room interface.",
+  "homepage": "https://github.com/chenshaoju/nucleares-eva-dashboard",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/chenshaoju/nucleares-eva-dashboard.git"
+  },
   "license": "MIT",
   "main": "src-electron/main.js",
   "scripts": {
@@ -12,6 +17,8 @@
     "start:forge": "electron-forge start",
     "start:next": "next start",
     "lint": "next lint",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
     "electron": "electron src-electron/main.js",
     "package": "electron-forge package",
     "make": "electron-forge make"
@@ -49,7 +56,8 @@
     "eslint": "^9",
     "eslint-config-next": "15.3.4",
     "tailwindcss": "^4",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "^3.2.7"
   },
   "allowScripts": {
     "electron@28.3.3": true,
