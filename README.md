@@ -35,7 +35,7 @@ loop telemetry, and ships as a portable Windows `.exe`.
 
 ## Quick start (players)
 
-1. Download [`nucleares-dashboard-0.2.0-portable.exe`](https://github.com/chenshaoju/nucleares-eva-dashboard/releases/download/v0.2.0/nucleares-dashboard-0.2.0-portable.exe) from [Releases](https://github.com/chenshaoju/nucleares-eva-dashboard/releases).
+1. Download [`nucleares-dashboard-0.2.1-portable.exe`](https://github.com/chenshaoju/nucleares-eva-dashboard/releases/download/v0.2.1/nucleares-dashboard-0.2.1-portable.exe) from [Releases](https://github.com/chenshaoju/nucleares-eva-dashboard/releases).
 2. In Nucleares, open the **Status tablet → webserver** (default `localhost:8785`).
 3. Run the exe. It switches to `LIVE FEED` automatically; without the webserver it shows `DEMO FEED`.
 4. Press **F11** for fullscreen. Designed for 1080p and larger.
@@ -54,10 +54,11 @@ loop telemetry, and ships as a portable Windows `.exe`.
 | CORE TEMPERATURE | `CORE_TEMP` | auto-scaled line, 600-sample history |
 | CORE REACTIVITY | `CORE_STATE_CRITICALITY` | game's REACTIVITY gauge; internally a 20-sample ΔT average clamped ±5, `−5` before critical mass |
 | CORE IODINE / XENON | `CORE_IODINE_CUMULATIVE`, `CORE_XENON_CUMULATIVE` | auto-scaled inventory trends |
+| PRESSURIZER | `PRESSURIZER_PRESSURE` | 160 bar nominal; see below for the warning bands |
 | STEAM GENERATORS 1–3 | `COOLANT_SEC_n_LIQUID_VOLUME` / `_VOLUME` | stacked liquid/vapour history, 60 kL capacity |
 | CONDENSER + RETENTION TANK | `CONDENSER_VOLUME`, `CONDENSER_VAPOR_VOLUME`, `VACUUM_RETENTION_TANK_VOLUME` | 360 kL / 2 kL capacities |
 | VESSEL FILL / VACUUM | SG fill %, condenser fill %, `CONDENSER_VACUUM` | per-column minimums: 50 / 35 / 80 % |
-| SECTOR TELEMETRY | 13 rows | per-vessel status, `STANDBY` before critical mass |
+| SECTOR TELEMETRY | 14 rows | per-vessel status, `STANDBY` before critical mass; includes `PZR-01` |
 | A.T. FIELD MONITOR | `CORE_TEMP` driven | standby / active / breach |
 | SYNCHRO RATIO | Σ connected `GENERATOR_n_KW` / `POWER_DEMAND_MW` | generators with an open breaker are excluded; `BREAKER=true` means open/not connected |
 | Clock | `TIME`, `TIME_DAY` | in-game world time |
@@ -82,7 +83,7 @@ npm run lint
 npm run typecheck
 npm test         # Vitest unit tests for chart math, telemetry and status rules
 npm run build    # static export to out/
-npm run make     # portable exe -> out/make/nucleares-dashboard 0.2.0.exe
+npm run make     # portable exe -> out/make/nucleares-dashboard 0.2.1.exe
 ```
 
 `forge.config.js` has a `generateAssets` hook: `npm run make` builds the Next.js export and copies
@@ -123,6 +124,12 @@ The EVA-UI sources were installed with
 - `CONDENSER_VACUUM` is 0…1; 100 % means vacuum held, so the VAC bar is red below 80 %.
 - `CORE-01` does not alarm on low temperature: 18.7 °C during a cold shutdown is normal. The
   table uses 330 °C as CAUTION and 340 °C as the alarm/limit line.
+- Pressurizer pressure (`PZR-01`, bar) uses the manual's 160 bar operating point:
+  150–180 bar is NOMINAL; <150 or >180 is CAUTION; <100 or >192 (1.2 × operating pressure, the
+  manual's PRV/overpressure reference) is CRITICAL. auto_nuke's target range is 100–190 bar
+  (default 180) and it warns when heaters are off below target − 10. A cold plant (<100 °C core)
+  below 100 bar shows STANDBY rather than a false alarm. These are the dashboard's UI bands, not
+  the game's internal alarm constants.
 - `GENERATOR_n_BREAKER` is **true when the breaker is open**, i.e. not connected to the grid
   (confirmed against `auto_nuke`'s `get_is_connected`). Disconnected or idle generators show
   STANDBY in SECTOR TELEMETRY and are excluded from the SYNCHRO RATIO numerator.

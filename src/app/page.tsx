@@ -20,7 +20,7 @@ import {
 import {
     CORE_TEMP_LIMIT, CORE_TEMP_WARN, CONDENSER_CAPACITY, RETENTION_TANK_CAPACITY, SG_CAPACITY,
     criticalityStatus, condenserStatus, coreTempStatus, fillPct, generatorStatus,
-    isGeneratorConnected, retentionStatus, sgStatus, vacuumPct, vacuumStatus, worstStatus,
+    isGeneratorConnected, pressurizerStatus, retentionStatus, sgStatus, vacuumPct, vacuumStatus, worstStatus,
     type RowStatus,
 } from "@/lib/status";
 import {DEMO_HISTORY, demoPointAt, DEMO_STEP_SECONDS} from "@/demo/sampleHistory";
@@ -49,11 +49,13 @@ function buildSectorRows(d: DataPoint | null): SectorRow[] {
     const ok: RowStatus = 'mint';
     const kL = (v: number) => `${(v / 1000).toFixed(1)} kL`;
     const vacuum = d.CONDENSER_VACUUM ?? 0;
+    const pressurizer = d.PRESSURIZER_PRESSURE;
     const genStatus = (kw: number, breaker?: boolean) => generatorStatus(kw, breaker);
     return [
         {code: 'CORE-01', sector: 'REACTOR CORE', value: `${d.CORE_TEMP.toFixed(1)} °C`, status: coreTempStatus(d.CORE_TEMP)},
         {code: 'CORE-02', sector: 'REACTIVITY', value: d.CORE_STATE_CRITICALITY.toFixed(3), status: criticalityStatus(d.CORE_STATE_CRITICALITY, d.CORE_CRITICAL_MASS_REACHED ?? false)},
         {code: 'CORE-03', sector: 'IODINE / XENON', value: `${d.CORE_IODINE_CUMULATIVE.toFixed(0)} / ${d.CORE_XENON_CUMULATIVE.toFixed(0)}`, status: ok},
+        {code: 'PZR-01', sector: 'PRESSURIZER', value: pressurizer === undefined ? '—' : `${pressurizer.toFixed(1)} bar`, status: pressurizerStatus(pressurizer ?? NaN, d.CORE_TEMP)},
         {code: 'SG-01', sector: 'STEAM GEN 1', value: `${kL(d.COOLANT_SEC_0_LIQUID_VOLUME)} · ${fillPct(d.COOLANT_SEC_0_LIQUID_VOLUME, SG_CAPACITY).toFixed(0)}%`, status: sgStatus(d.COOLANT_SEC_0_LIQUID_VOLUME)},
         {code: 'SG-02', sector: 'STEAM GEN 2', value: `${kL(d.COOLANT_SEC_1_LIQUID_VOLUME)} · ${fillPct(d.COOLANT_SEC_1_LIQUID_VOLUME, SG_CAPACITY).toFixed(0)}%`, status: sgStatus(d.COOLANT_SEC_1_LIQUID_VOLUME)},
         {code: 'SG-03', sector: 'STEAM GEN 3', value: `${kL(d.COOLANT_SEC_2_LIQUID_VOLUME)} · ${fillPct(d.COOLANT_SEC_2_LIQUID_VOLUME, SG_CAPACITY).toFixed(0)}%`, status: sgStatus(d.COOLANT_SEC_2_LIQUID_VOLUME)},

@@ -1,6 +1,6 @@
 {
   "name": "nucleares-dashboard",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "author": "Chen Shaoju (fork of lassombra/nucleares_dashboard)",
   "description": "Nucleares reactor status board with an Evangelion-style EVA-UI control-room interface.",

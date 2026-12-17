@@ -72,3 +72,25 @@ export const statusRank: Record<RowStatus, number> = {
 
 export const worstStatus = (statuses: RowStatus[]): RowStatus =>
     statuses.reduce<RowStatus>((worst, s) => (statusRank[s] > statusRank[worst] ? s : worst), "muted");
+
+/**
+ * Pressurizer pressure bands, in bar, for the standard 160 bar operating point:
+ * - Manual: normal operation is 160 bar; the PRV lifts at ~1.2x operating
+ *   pressure (192 bar); 155 bar is the saturation edge at 345 C.
+ * - auto_nuke: target range 100..190 bar (default 180), spray at target+5,
+ *   vent at target+15.
+ * The row uses 100/150/180/192 as alarm/warn thresholds. Cold plants that have
+ * not been pressurized yet (core < 100 C and < 100 bar) show STANDBY.
+ */
+export const PRESSURIZER_LOW_ALARM = 100;
+export const PRESSURIZER_LOW_WARN = 150;
+export const PRESSURIZER_HIGH_WARN = 180;
+export const PRESSURIZER_HIGH_ALARM = 192;
+
+export const pressurizerStatus = (pressure: number, coreTemp = 200): RowStatus => {
+    if (!Number.isFinite(pressure)) return "muted";
+    if (coreTemp < 100 && pressure < PRESSURIZER_LOW_ALARM) return "muted";
+    if (pressure < PRESSURIZER_LOW_ALARM || pressure > PRESSURIZER_HIGH_ALARM) return "emergency";
+    if (pressure < PRESSURIZER_LOW_WARN || pressure > PRESSURIZER_HIGH_WARN) return "blue";
+    return "mint";
+};

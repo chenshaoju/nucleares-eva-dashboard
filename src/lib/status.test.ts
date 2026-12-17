@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
     CONDENSER_CAPACITY, CORE_TEMP_LIMIT, CORE_TEMP_WARN, RETENTION_TANK_CAPACITY, SG_CAPACITY,
     condenserStatus, coreTempStatus, criticalityStatus, fillPct, generatorStatus, isGeneratorConnected,
-    retentionStatus, sgStatus, vacuumStatus, worstStatus,
+    pressurizerStatus, retentionStatus, sgStatus, vacuumStatus, worstStatus,
 } from "@/lib/status";
 
 describe("core temperature status", () => {
@@ -73,5 +73,19 @@ describe("reactivity and generator semantics", () => {
         expect(worstStatus(["mint", "blue", "muted"])).toBe("blue");
         expect(worstStatus(["mint", "emergency", "blue"])).toBe("emergency");
         expect(worstStatus([])).toBe("muted");
+    });
+
+    it("pressurizer pressure bands and cold standby", () => {
+        expect(pressurizerStatus(160.6, 300)).toBe("mint");
+        expect(pressurizerStatus(150, 300)).toBe("mint");
+        expect(pressurizerStatus(149.9, 300)).toBe("blue");
+        expect(pressurizerStatus(180.1, 300)).toBe("blue");
+        expect(pressurizerStatus(99.9, 300)).toBe("emergency");
+        expect(pressurizerStatus(192.1, 300)).toBe("emergency");
+        // A cold, unpressurized plant is STANDBY rather than an emergency.
+        expect(pressurizerStatus(1, 20)).toBe("muted");
+        // Hot but unpressurized is a real fault.
+        expect(pressurizerStatus(1, 300)).toBe("emergency");
+        expect(pressurizerStatus(NaN, 300)).toBe("muted");
     });
 });

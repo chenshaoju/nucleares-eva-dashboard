@@ -30,6 +30,8 @@ export type DataPoint = {
     GENERATOR_0_BREAKER?: boolean;
     GENERATOR_1_BREAKER?: boolean;
     GENERATOR_2_BREAKER?: boolean;
+    /** Pressurizer pressure in bar (PRESSURIZER_PRESSURE); optional for legacy stored points. */
+    PRESSURIZER_PRESSURE?: number;
     /** In-game clock string, e.g. "19:44". */
     TIME?: string;
     /** In-game day counter. */
@@ -37,7 +39,7 @@ export type DataPoint = {
 };
 
 /** Unchanged from the upstream dashboard, plus the generator breaker flags. */
-export const ENDPOINT = 'http://localhost:8785/?variable=WEBSERVER_BATCH_GET&value=*condenser_*,*coolant_sec*,VACUUM*,*core*,*time*,POWER_*,GENERATOR_*_KW,GENERATOR_*_BREAKER';
+export const ENDPOINT = 'http://localhost:8785/?variable=WEBSERVER_BATCH_GET&value=*condenser_*,*coolant_sec*,VACUUM*,*core*,*time*,POWER_*,GENERATOR_*_KW,GENERATOR_*_BREAKER,PRESSURIZER_PRESSURE';
 export const HISTORY_LIMIT = 600;
 
 type Raw = Record<string, unknown>;
@@ -94,6 +96,7 @@ function readPoint(raw: Raw, timestamp: number): DataPoint | null {
         GENERATOR_0_BREAKER: toBool(raw.GENERATOR_0_BREAKER),
         GENERATOR_1_BREAKER: toBool(raw.GENERATOR_1_BREAKER),
         GENERATOR_2_BREAKER: toBool(raw.GENERATOR_2_BREAKER),
+        PRESSURIZER_PRESSURE: toFinite(raw.PRESSURIZER_PRESSURE) ?? undefined,
         TIME: typeof raw.TIME === "string" ? raw.TIME : undefined,
         TIME_DAY: toFinite(raw.TIME_DAY) ?? undefined,
     };
