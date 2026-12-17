@@ -417,7 +417,7 @@ const HistoryGraph: React.FC = () => {
                             <EvaStatusPlate tone={phaseTone} label={phaseLabel} labelJp={phaseJp}/>
                         </div>
                         <div className="eu-sync-readouts nerv-readouts">
-                            <EvaStatTile label="CORE TEMP" labelJp="炉心温度" value={coreTemp.toFixed(1)} unit="°C" caption="LIMIT 340 °C" tone={coreTone}/>
+                            <EvaStatTile label="CORE TEMP" labelJp="炉心温度" value={coreTemp.toFixed(1)} unit="°C" caption={`LIMIT ${CORE_TEMP_LIMIT} °C`} tone={coreTone}/>
                             <EvaStatTile label="REACTIVITY" labelJp="反応度" value={criticality.toFixed(3)} caption="GAME VALUE · ±5"/>
                             <EvaStatTile label="GEN OUTPUT" labelJp="発電出力" value={genMW.toFixed(0)} unit="MW" caption={`${genOnline}/3 UNITS ONLINE`} tone={readTone}/>
                             <EvaStatTile label="POWER DEMAND" labelJp="電力需要" value={demandMW.toFixed(0)} unit="MW" caption="GRID REFERENCE"/>

@@ -146,3 +146,4 @@ debugging and release work. Design direction and in-game acceptance testing stay
 - API semantics cross-checked against [Synthron/auto_nuke](https://github.com/Synthron/auto_nuke)
   and the game's own variable names.
 - This fork's changes © 2026 Chen Shaoju, MIT. See [LICENSE](LICENSE).
+- Additional dependency notices: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
