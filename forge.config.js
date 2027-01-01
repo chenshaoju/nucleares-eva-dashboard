@@ -27,6 +27,10 @@ function buildRenderer() {
 module.exports = {
   packagerConfig: {
     asar: true,
+    // The project folder also contains local-only workspace material (dev/ and
+    // docs/ are excluded from Git via .git/info/exclude), plus the build output.
+    // Never package those into the Electron app.
+    ignore: [/^\/dev($|\/)/, /^\/docs($|\/)/, /^\/out($|\/)/],
   },
   rebuildConfig: {},
   hooks: {

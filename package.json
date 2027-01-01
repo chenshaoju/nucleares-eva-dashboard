@@ -1,6 +1,6 @@
 {
   "name": "nucleares-dashboard",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "private": true,
   "author": "Chen Shaoju (fork of lassombra/nucleares_dashboard)",
   "description": "Nucleares reactor status board with an Evangelion-style EVA-UI control-room interface.",
@@ -29,7 +29,7 @@
     "@xyflow/react": "^13.1.0",
     "d3": "^7.9.0",
     "electron-squirrel-startup": "^1.0.1",
-    "next": "15.3.4",
+    "next": "15.5.31",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "three": "^0.170.0"
@@ -54,7 +54,7 @@
     "cross-env": "^7.0.3",
     "electron": "^28.3.0",
     "eslint": "^9",
-    "eslint-config-next": "15.3.4",
+    "eslint-config-next": "15.5.31",
     "tailwindcss": "^4",
     "typescript": "^5",
     "vitest": "^3.2.7"
@@ -63,5 +63,8 @@
     "electron@28.3.3": true,
     "@tailwindcss/oxide@4.1.11": true,
     "electron-winstaller@5.4.0": true
+  },
+  "overrides": {
+    "postcss": "^8.5.35"
   }
 }
