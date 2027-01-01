@@ -35,7 +35,7 @@ loop telemetry, and ships as a portable Windows `.exe`.
 
 ## Quick start (players)
 
-1. Download [`nucleares-dashboard-0.2.2-portable.exe`](https://github.com/chenshaoju/nucleares-eva-dashboard/releases/download/v0.2.2/nucleares-dashboard-0.2.2-portable.exe) from [Releases](https://github.com/chenshaoju/nucleares-eva-dashboard/releases).
+1. Download [`nucleares-dashboard-0.2.3-portable.exe`](https://github.com/chenshaoju/nucleares-eva-dashboard/releases/download/v0.2.3/nucleares-dashboard-0.2.3-portable.exe) from [Releases](https://github.com/chenshaoju/nucleares-eva-dashboard/releases).
 2. In Nucleares, open the **Status tablet → webserver** (default `localhost:8785`).
 3. Run the exe. It switches to `LIVE FEED` automatically; without the webserver it shows `DEMO FEED`.
 4. Press **F11** for fullscreen. Designed for 1080p and larger.
@@ -83,7 +83,7 @@ npm run lint
 npm run typecheck
 npm test         # Vitest unit tests for chart math, telemetry and status rules
 npm run build    # static export to out/
-npm run make     # portable exe -> out/make/nucleares-dashboard 0.2.2.exe
+npm run make     # portable exe -> out/make/nucleares-dashboard 0.2.3.exe
 ```
 
 `forge.config.js` has a `generateAssets` hook: `npm run make` builds the Next.js export and copies
@@ -142,6 +142,8 @@ The EVA-UI sources were installed with
 - The bundled exe is unsigned, so Windows SmartScreen may show a warning on first launch.
 - `npm install` needs network access for the Google Fonts downloaded by `next/font/google` during
   the build; the built exe itself runs offline.
+- Dependency baseline: Next 15.5.31 (pinned, with a `postcss` override to ^8.5.35), Electron
+  28.3.3. Next 16 and Electron 42+ upgrades are intentionally handled separately.
 
 ## How this was built
 
