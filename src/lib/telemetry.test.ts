@@ -26,6 +26,7 @@ const rawValues = {
     GENERATOR_2_BREAKER: false,
     PRESSURIZER_PRESSURE: 160.6,
     POWER_DEMAND_MW: 459.1,
+    RES_EFFECTIVELY_DERIVED_ENERGY_MW: 93.05,
     TIME: "18:26",
     TIME_DAY: 1172,
 };
@@ -41,6 +42,7 @@ describe("parseSnapshot", () => {
         expect(p!.GENERATOR_1_BREAKER).toBe(true);
         expect(p!.CONDENSER_VACUUM).toBe(0.999);
         expect(p!.PRESSURIZER_PRESSURE).toBe(160.6);
+        expect(p!.RES_EFFECTIVELY_DERIVED_ENERGY_MW).toBe(93.05);
     });
 
     it("returns null instead of letting a missing field crash the page", () => {
@@ -74,6 +76,7 @@ describe("sanitizeHistory", () => {
         delete legacy.TIME_DAY;
         delete legacy.GENERATOR_0_BREAKER;
         delete legacy.PRESSURIZER_PRESSURE;
+        delete legacy.RES_EFFECTIVELY_DERIVED_ENERGY_MW;
         const stored: Record<string, unknown> = { timestamp: rawValues.TIME_STAMP, ...legacy };
         delete stored.TIME_STAMP;
         const history = sanitizeHistory([stored]);
@@ -81,6 +84,7 @@ describe("sanitizeHistory", () => {
         expect(history[0].CONDENSER_VACUUM).toBeUndefined();
         expect(history[0].CORE_CRITICAL_MASS_REACHED).toBeUndefined();
         expect(history[0].PRESSURIZER_PRESSURE).toBeUndefined();
+        expect(history[0].RES_EFFECTIVELY_DERIVED_ENERGY_MW).toBeUndefined();
     });
 
     it("drops corrupt points and non-array input", () => {

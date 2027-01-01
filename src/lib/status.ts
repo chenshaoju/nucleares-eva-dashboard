@@ -63,6 +63,10 @@ export const generatorStatus = (kw: number, breakerOpen?: boolean): RowStatus =>
 
 export const isGeneratorConnected = (breakerOpen?: boolean): boolean => breakerOpen !== true;
 
+/** Grid-delivered power: connected generator output minus what the resistor banks absorb. */
+export const deliveredPowerMW = (connectedGenerationMW: number, resistorAbsorbedMW: number): number =>
+    Math.max(0, connectedGenerationMW - Math.max(0, resistorAbsorbedMW));
+
 export const statusRank: Record<RowStatus, number> = {
     muted: 0,
     mint: 1,

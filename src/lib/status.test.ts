@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
     CONDENSER_CAPACITY, CORE_TEMP_LIMIT, CORE_TEMP_WARN, RETENTION_TANK_CAPACITY, SG_CAPACITY,
     condenserStatus, coreTempStatus, criticalityStatus, fillPct, generatorStatus, isGeneratorConnected,
-    pressurizerStatus, retentionStatus, sgStatus, vacuumStatus, worstStatus,
+    deliveredPowerMW, pressurizerStatus, retentionStatus, sgStatus, vacuumStatus, worstStatus,
 } from "@/lib/status";
 
 describe("core temperature status", () => {
@@ -87,5 +87,11 @@ describe("reactivity and generator semantics", () => {
         // Hot but unpressurized is a real fault.
         expect(pressurizerStatus(1, 300)).toBe("emergency");
         expect(pressurizerStatus(NaN, 300)).toBe("muted");
+    });
+
+    it("grid delivery subtracts resistor-bank absorption", () => {
+        expect(deliveredPowerMW(475.8, 93.05)).toBeCloseTo(382.75);
+        expect(deliveredPowerMW(475.8, 0)).toBeCloseTo(475.8);
+        expect(deliveredPowerMW(100, 150)).toBe(0);
     });
 });

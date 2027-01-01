@@ -35,7 +35,7 @@ loop telemetry, and ships as a portable Windows `.exe`.
 
 ## Quick start (players)
 
-1. Download [`nucleares-dashboard-0.2.1-portable.exe`](https://github.com/chenshaoju/nucleares-eva-dashboard/releases/download/v0.2.1/nucleares-dashboard-0.2.1-portable.exe) from [Releases](https://github.com/chenshaoju/nucleares-eva-dashboard/releases).
+1. Download [`nucleares-dashboard-0.2.2-portable.exe`](https://github.com/chenshaoju/nucleares-eva-dashboard/releases/download/v0.2.2/nucleares-dashboard-0.2.2-portable.exe) from [Releases](https://github.com/chenshaoju/nucleares-eva-dashboard/releases).
 2. In Nucleares, open the **Status tablet → webserver** (default `localhost:8785`).
 3. Run the exe. It switches to `LIVE FEED` automatically; without the webserver it shows `DEMO FEED`.
 4. Press **F11** for fullscreen. Designed for 1080p and larger.
@@ -60,7 +60,7 @@ loop telemetry, and ships as a portable Windows `.exe`.
 | VESSEL FILL / VACUUM | SG fill %, condenser fill %, `CONDENSER_VACUUM` | per-column minimums: 50 / 35 / 80 % |
 | SECTOR TELEMETRY | 14 rows | per-vessel status, `STANDBY` before critical mass; includes `PZR-01` |
 | A.T. FIELD MONITOR | `CORE_TEMP` driven | standby / active / breach |
-| SYNCHRO RATIO | Σ connected `GENERATOR_n_KW` / `POWER_DEMAND_MW` | generators with an open breaker are excluded; `BREAKER=true` means open/not connected |
+| SYNCHRO RATIO | (Σ connected `GENERATOR_n_KW` − `RES_EFFECTIVELY_DERIVED_ENERGY_MW`) / `POWER_DEMAND_MW` | grid-delivered power after resistor-bank absorption; `BREAKER=true` means open/not connected |
 | Clock | `TIME`, `TIME_DAY` | in-game world time |
 
 History resets automatically when the in-game clock rewinds (new game / save load), so old-run
@@ -83,7 +83,7 @@ npm run lint
 npm run typecheck
 npm test         # Vitest unit tests for chart math, telemetry and status rules
 npm run build    # static export to out/
-npm run make     # portable exe -> out/make/nucleares-dashboard 0.2.1.exe
+npm run make     # portable exe -> out/make/nucleares-dashboard 0.2.2.exe
 ```
 
 `forge.config.js` has a `generateAssets` hook: `npm run make` builds the Next.js export and copies
@@ -132,7 +132,11 @@ The EVA-UI sources were installed with
   the game's internal alarm constants.
 - `GENERATOR_n_BREAKER` is **true when the breaker is open**, i.e. not connected to the grid
   (confirmed against `auto_nuke`'s `get_is_connected`). Disconnected or idle generators show
-  STANDBY in SECTOR TELEMETRY and are excluded from the SYNCHRO RATIO numerator.
+  STANDBY in SECTOR TELEMETRY and are excluded from the delivered-power numerator. The UI shows
+  connected (breaker closed) and running (output > 1 MW) counts separately.
+- `SYNCHRO RATIO` is **delivered power / grid demand**, not gross generator output / demand:
+  `RES_EFFECTIVELY_DERIVED_ENERGY_MW` (resistor-bank absorption, MW) is subtracted from connected
+  generator output first. The `GEN OUTPUT` tile still shows gross generator output.
 - 1080p+ is the design target; smaller windows compress panels.
 - History is per-origin `localStorage`; the portable exe and the web build keep separate stores.
 - The bundled exe is unsigned, so Windows SmartScreen may show a warning on first launch.

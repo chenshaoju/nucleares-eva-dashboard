@@ -19,7 +19,7 @@ import {
 } from "@/lib/telemetry";
 import {
     CORE_TEMP_LIMIT, CORE_TEMP_WARN, CONDENSER_CAPACITY, RETENTION_TANK_CAPACITY, SG_CAPACITY,
-    criticalityStatus, condenserStatus, coreTempStatus, fillPct, generatorStatus,
+    criticalityStatus, condenserStatus, coreTempStatus, deliveredPowerMW, fillPct, generatorStatus,
     isGeneratorConnected, pressurizerStatus, retentionStatus, sgStatus, vacuumPct, vacuumStatus, worstStatus,
     type RowStatus,
 } from "@/lib/status";
@@ -234,10 +234,14 @@ const HistoryGraph: React.FC = () => {
     const genKw = [current?.GENERATOR_0_KW ?? 0, current?.GENERATOR_1_KW ?? 0, current?.GENERATOR_2_KW ?? 0];
     const genBreakers = [current?.GENERATOR_0_BREAKER, current?.GENERATOR_1_BREAKER, current?.GENERATOR_2_BREAKER];
     const connectedGenKw = genKw.reduce((sum, kw, i) => sum + (isGeneratorConnected(genBreakers[i]) ? kw : 0), 0);
-    const genMW = connectedGenKw / 1000;
-    const genOnline = genKw.reduce((n, kw, i) => n + (isGeneratorConnected(genBreakers[i]) && kw > 1000 ? 1 : 0), 0);
+    const genOutputMW = genKw.reduce((sum, kw) => sum + kw, 0) / 1000;
+    const connectedGenMW = connectedGenKw / 1000;
+    const genRunning = genKw.reduce((n, kw) => n + (kw > 1000 ? 1 : 0), 0);
+    const genConnected = genKw.reduce((n, _, i) => n + (isGeneratorConnected(genBreakers[i]) ? 1 : 0), 0);
+    const resistorAbsorbedMW = current?.RES_EFFECTIVELY_DERIVED_ENERGY_MW ?? 0;
+    const deliveredMW = deliveredPowerMW(connectedGenMW, resistorAbsorbedMW);
     const demandMW = current?.POWER_DEMAND_MW ?? 0;
-    const syncRatio = demandMW > 0 ? clamp((genMW / demandMW) * 100, 0, 120) : 0;
+    const syncRatio = demandMW > 0 ? clamp((deliveredMW / demandMW) * 100, 0, 120) : 0;
     const breach = coreTemp > CORE_TEMP_LIMIT;
     const coreTone: EvaStatTone = coreTemp > CORE_TEMP_LIMIT ? 'alert' : coreTemp > CORE_TEMP_WARN ? 'warn' : 'default';
     // Keep the A.T. field legible when cold (previously it bottomed out at 8%);
@@ -260,12 +264,12 @@ const HistoryGraph: React.FC = () => {
         : systemStatus === 'mint' ? '正常'
         : '待機';
     const hasGridReference = demandMW > 0;
-    const noGeneration = hasGridReference && genMW <= 0;
-    const ratioOut = hasGridReference && genMW > 0 && (syncRatio < 90 || syncRatio > 110);
-    const phaseTone: EvaStatusTone = !hasGridReference ? 'neutral' : noGeneration ? 'neutral' : ratioOut ? 'warn' : 'ok';
-    const phaseLabel = !hasGridReference ? 'STANDBY' : noGeneration ? 'NO OUTPUT' : syncRatio < 90 ? 'UNDER' : syncRatio > 110 ? 'OVER' : 'IN PHASE';
+    const noDelivery = hasGridReference && deliveredMW <= 0;
+    const ratioOut = hasGridReference && deliveredMW > 0 && (syncRatio < 90 || syncRatio > 110);
+    const phaseTone: EvaStatusTone = !hasGridReference ? 'neutral' : noDelivery ? 'neutral' : ratioOut ? 'warn' : 'ok';
+    const phaseLabel = !hasGridReference ? 'STANDBY' : noDelivery ? 'NO DELIVERY' : syncRatio < 90 ? 'UNDER' : syncRatio > 110 ? 'OVER' : 'IN PHASE';
     const phaseJp = phaseTone === 'ok' ? '同期' : phaseTone === 'warn' ? '偏差' : '待機';
-    const readTone: EvaStatTone = phaseTone === 'warn' ? 'warn' : phaseTone === 'ok' ? 'ok' : 'default';
+    const genTone: EvaStatTone = genRunning === 0 ? 'default' : genRunning > genConnected ? 'warn' : 'ok';
     const criticalCount = rows.filter(r => r.status === 'emergency').length;
     const cautionCount = rows.filter(r => r.status === 'blue').length;
     const alertVariant = !connected || (!demoForced && systemStatus === 'emergency') ? 'emergency' : 'nominal';
@@ -414,14 +418,14 @@ const HistoryGraph: React.FC = () => {
                             <div className="eu-sync-title">SYNCHRONIZATION <span className="eu-sync-title-jp">同期</span></div>
                             <div className="eu-sync-source">
                                 <span>NUCLEARES-01 · PHASE MONITOR</span>
-                                <span className="eu-sync-meta">{genOnline}/3 GEN · REF GRID DEMAND · LIMIT ±10%</span>
+                                <span className="eu-sync-meta">{genConnected}/3 CONNECTED · {genRunning}/3 RUNNING</span>
                             </div>
                             <EvaStatusPlate tone={phaseTone} label={phaseLabel} labelJp={phaseJp}/>
                         </div>
                         <div className="eu-sync-readouts nerv-readouts">
                             <EvaStatTile label="CORE TEMP" labelJp="炉心温度" value={coreTemp.toFixed(1)} unit="°C" caption={`LIMIT ${CORE_TEMP_LIMIT} °C`} tone={coreTone}/>
                             <EvaStatTile label="REACTIVITY" labelJp="反応度" value={criticality.toFixed(3)} caption="GAME VALUE · ±5"/>
-                            <EvaStatTile label="GEN OUTPUT" labelJp="発電出力" value={genMW.toFixed(0)} unit="MW" caption={`${genOnline}/3 UNITS ONLINE`} tone={readTone}/>
+                            <EvaStatTile label="GEN OUTPUT" labelJp="発電出力" value={genOutputMW.toFixed(0)} unit="MW" caption={`${genRunning}/3 UNITS RUNNING`} tone={genTone}/>
                             <EvaStatTile label="POWER DEMAND" labelJp="電力需要" value={demandMW.toFixed(0)} unit="MW" caption="GRID REFERENCE"/>
                         </div>
                     </div>
@@ -431,10 +435,10 @@ const HistoryGraph: React.FC = () => {
                         <div className="nerv-panel-body">
                             <EvaMeter
                                 value={syncRatio} min={0} max={120} low={90} high={110} optimum={100}
-                                label="GEN OUTPUT / GRID DEMAND" showValue ticks segments={20}
+                                label="DELIVERED / GRID DEMAND" showValue ticks segments={20}
                                 formatValue={(v) => `${v.toFixed(1)}%`}
                             />
-                            <div className="nerv-meter-caption">{genOnline}/3 UNITS ONLINE · LIMIT ±10% · {activeTheme.toUpperCase()} THEME</div>
+                            <div className="nerv-meter-caption">{genConnected}/3 CONNECTED · {genRunning}/3 RUNNING · {activeTheme.toUpperCase()} THEME</div>
                         </div>
                     </div>
 
