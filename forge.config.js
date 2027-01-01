@@ -37,7 +37,12 @@ module.exports = {
     generateAssets: async () => buildRenderer(),
   },
   makers: [
-    {"name": "@rabbitholesyndrome/electron-forge-maker-portable"}
+    {
+      name: "./tools/forge-maker-portable.mjs",
+      config: {
+        artifactName: "nucleares-dashboard ${version}.${ext}",
+      },
+    },
   ],
   plugins: [
     {

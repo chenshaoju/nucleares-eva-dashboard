@@ -31,11 +31,11 @@ loop telemetry, and ships as a portable Windows `.exe`.
   alarm is no longer silent while a sector row is CRITICAL.
 - **Demo mode** — with no webserver the dashboard falls back to a bundled 600-point sample
   (or press `D` / `?demo=1`), so the UI can be evaluated offline.
-- **Single-file Windows build** — electron-forge + portable NSIS maker.
+- **Single-file Windows build** — electron-forge + electron-builder portable target.
 
 ## Quick start (players)
 
-1. Download [`nucleares-dashboard-0.2.3-portable.exe`](https://github.com/chenshaoju/nucleares-eva-dashboard/releases/download/v0.2.3/nucleares-dashboard-0.2.3-portable.exe) from [Releases](https://github.com/chenshaoju/nucleares-eva-dashboard/releases).
+1. Download [`nucleares-dashboard-0.3.0-portable.exe`](https://github.com/chenshaoju/nucleares-eva-dashboard/releases/download/v0.3.0/nucleares-dashboard-0.3.0-portable.exe) from [Releases](https://github.com/chenshaoju/nucleares-eva-dashboard/releases).
 2. In Nucleares, open the **Status tablet → webserver** (default `localhost:8785`).
 3. Run the exe. It switches to `LIVE FEED` automatically; without the webserver it shows `DEMO FEED`.
 4. Press **F11** for fullscreen. Designed for 1080p and larger.
@@ -69,21 +69,21 @@ validated, and flushed when the window closes.
 
 ## Build from source
 
-Requirements: **Node.js 20+**, npm, Windows (for the portable exe).
+Requirements: **Node.js 22.13+** (required by Electron Forge 8), npm, Windows (for the portable exe).
 
 ```bash
 npm ci
-# npm 11 gates install scripts; approve the ones electron/tailwind need:
-npm install-scripts approve electron @tailwindcss/oxide electron-winstaller   # npm 11 only
-# approve only marks the scripts; make sure the Electron/tailwind binaries are present:
-npm rebuild electron @tailwindcss/oxide electron-winstaller
+# npm 11 gates install scripts; approve the ones tailwind/forge need:
+npm install-scripts approve @tailwindcss/oxide electron-winstaller   # npm 11 only
+# Electron 45 fetches its runtime binary on first use; prefetch it with:
+node node_modules/electron/install.js
 
 npm run dev      # Next.js dev server at http://localhost:3000
 npm run lint
 npm run typecheck
 npm test         # Vitest unit tests for chart math, telemetry and status rules
 npm run build    # static export to out/
-npm run make     # portable exe -> out/make/nucleares-dashboard 0.2.3.exe
+npm run make     # portable exe -> out/make/nucleares-dashboard 0.3.0.exe
 ```
 
 `forge.config.js` has a `generateAssets` hook: `npm run make` builds the Next.js export and copies
@@ -104,7 +104,7 @@ src/lib/chart-math.ts    shared auto-domain / tick-precision helpers
 src/lib/*.test.ts        Vitest unit tests
 src/demo/                600-point sample feed
 src-electron/            Electron main + preload (F11 IPC)
-tools/                   demo generator, mock webserver, screenshot helper
+tools/                   demo generator, mock webserver, screenshot helper, local portable Forge maker
 ```
 
 The EVA-UI sources were installed with
@@ -142,8 +142,9 @@ The EVA-UI sources were installed with
 - The bundled exe is unsigned, so Windows SmartScreen may show a warning on first launch.
 - `npm install` needs network access for the Google Fonts downloaded by `next/font/google` during
   the build; the built exe itself runs offline.
-- Dependency baseline: Next 15.5.31 (pinned, with a `postcss` override to ^8.5.35), Electron
-  28.3.3. Next 16 and Electron 42+ upgrades are intentionally handled separately.
+- Dependency baseline: Next 15.5.31 (pinned, with a `postcss` override to ^8.5.35), React/DOM
+  19.3.1, Electron 45.8.3, Electron Forge 8.1.2, electron-builder 26.18.0. Next 16 is intentionally
+  handled separately.
 
 ## How this was built
 
