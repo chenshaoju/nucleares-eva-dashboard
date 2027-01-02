@@ -67,6 +67,13 @@ function toBool(value: unknown): boolean | undefined {
     return undefined;
 }
 
+/** Only the short game-clock shape is accepted; unbounded server text must not reach the SVG. */
+function toTimeString(value: unknown): string | undefined {
+    if (typeof value !== "string") return undefined;
+    const time = value.trim();
+    return /^\d{1,2}:\d{2}$/.test(time) ? time : undefined;
+}
+
 /** Build a DataPoint from either a webserver `values` object or a stored history point. */
 function readPoint(raw: Raw, timestamp: number): DataPoint | null {
     const nums = {
@@ -100,7 +107,7 @@ function readPoint(raw: Raw, timestamp: number): DataPoint | null {
         GENERATOR_2_BREAKER: toBool(raw.GENERATOR_2_BREAKER),
         PRESSURIZER_PRESSURE: toFinite(raw.PRESSURIZER_PRESSURE) ?? undefined,
         RES_EFFECTIVELY_DERIVED_ENERGY_MW: toFinite(raw.RES_EFFECTIVELY_DERIVED_ENERGY_MW) ?? undefined,
-        TIME: typeof raw.TIME === "string" ? raw.TIME : undefined,
+        TIME: toTimeString(raw.TIME),
         TIME_DAY: toFinite(raw.TIME_DAY) ?? undefined,
     };
 }

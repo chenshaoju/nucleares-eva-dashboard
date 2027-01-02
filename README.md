@@ -35,7 +35,7 @@ loop telemetry, and ships as a portable Windows `.exe`.
 
 ## Quick start (players)
 
-1. Download [`nucleares-dashboard-0.3.0-portable.exe`](https://github.com/chenshaoju/nucleares-eva-dashboard/releases/download/v0.3.0/nucleares-dashboard-0.3.0-portable.exe) from [Releases](https://github.com/chenshaoju/nucleares-eva-dashboard/releases).
+1. Download [`nucleares-dashboard-0.3.1-portable.exe`](https://github.com/chenshaoju/nucleares-eva-dashboard/releases/download/v0.3.1/nucleares-dashboard-0.3.1-portable.exe) from [Releases](https://github.com/chenshaoju/nucleares-eva-dashboard/releases).
 2. In Nucleares, open the **Status tablet → webserver** (default `localhost:8785`).
 3. Run the exe. It switches to `LIVE FEED` automatically; without the webserver it shows `DEMO FEED`.
 4. Press **F11** for fullscreen. Designed for 1080p and larger.
@@ -83,7 +83,7 @@ npm run lint
 npm run typecheck
 npm test         # Vitest unit tests for chart math, telemetry and status rules
 npm run build    # static export to out/
-npm run make     # portable exe -> out/make/nucleares-dashboard 0.3.0.exe
+npm run make     # portable exe -> out/make/nucleares-dashboard 0.3.1.exe
 ```
 
 `forge.config.js` has a `generateAssets` hook: `npm run make` builds the Next.js export and copies
@@ -145,6 +145,8 @@ The EVA-UI sources were installed with
 - Dependency baseline: Next 15.5.31 (pinned, with a `postcss` override to ^8.5.35), React/DOM
   19.3.1, Electron 45.8.3, Electron Forge 8.1.2, electron-builder 26.18.0. Next 16 is intentionally
   handled separately.
+- Security hardening: Electron ASAR integrity validation and only-load-app-from-ASAR are enabled;
+  the game clock from the local API is constrained to `H:MM`/`HH:MM`.
 
 ## How this was built
 
