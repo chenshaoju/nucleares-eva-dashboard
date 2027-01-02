@@ -1,5 +1,5 @@
 import { color, type RGBColor } from "d3";
-import { ColorOptions, HistoryDataPoint, SecondaryAxisSource, SecondaryGraphType } from "@/graphs/barGraph";
+import { ColorOptions, HistoryDataPoint, SecondaryAxisSource, SecondaryGraphType } from "@/graphs/graphTypes";
 import type { EvaTheme } from "@/components/evangelion/theme";
 
 /** One snapshot from the Nucleares Status tablet webserver. Field names are the game's own. */
