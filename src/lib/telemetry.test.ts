@@ -65,6 +65,13 @@ describe("parseSnapshot", () => {
         expect(p!.CORE_CRITICAL_MASS_REACHED).toBe(false);
         expect(p!.CONDENSER_VACUUM).toBe(0.99);
     });
+
+    it("accepts a short game clock but rejects oversized/unexpected TIME text", () => {
+        expect(parseSnapshot({ ...rawValues, TIME: "9:05" })!.TIME).toBe("9:05");
+        expect(parseSnapshot({ ...rawValues, TIME: "18:26" })!.TIME).toBe("18:26");
+        expect(parseSnapshot({ ...rawValues, TIME: "18:26" + "<".repeat(10000) })!.TIME).toBeUndefined();
+        expect(parseSnapshot({ ...rawValues, TIME: "not-a-time" })!.TIME).toBeUndefined();
+    });
 });
 
 describe("sanitizeHistory", () => {
