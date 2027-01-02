@@ -1,4 +1,4 @@
-import {ColorOptions, HistoryDataPoint, SecondaryGraphType} from "@/graphs/barGraph";
+import {ColorOptions, HistoryDataPoint, SecondaryGraphType} from "@/graphs/graphTypes";
 import SingleBars from "@/graphs/singleBars";
 import Lines from "@/graphs/Lines";
 import StackedBars from "@/graphs/stackedBars";

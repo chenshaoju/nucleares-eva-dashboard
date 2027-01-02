@@ -1,4 +1,4 @@
-import {ColorOptions, HistoryDataPoint} from "@/graphs/barGraph";
+import {ColorOptions, HistoryDataPoint} from "@/graphs/graphTypes";
 import {AxisData} from "@/graphs/barGraphRender";
 import {ScaleLinear, scaleLinear, ScaleTime, scaleTime} from "d3";
 import {Fragment} from "react";

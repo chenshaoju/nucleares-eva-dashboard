@@ -1,4 +1,4 @@
-import {HistoryDataPoint} from "@/graphs/barGraph";
+import {HistoryDataPoint} from "@/graphs/graphTypes";
 import {HSLColor, RGBColor} from "d3-color";
 import {ScaleLinear, scaleLinear, ScaleTime, scaleTime} from "d3";
 

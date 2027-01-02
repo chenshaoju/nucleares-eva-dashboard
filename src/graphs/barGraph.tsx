@@ -1,5 +1,4 @@
 'use client';
-import { RGBColor, HSLColor } from 'd3-color';
 import useDimensions from "@/graphs/useDimensions";
 import {RefObject} from "react";
 import {extent, ScaleLinear, scaleLinear, scaleTime} from "d3";
@@ -7,34 +6,11 @@ import LeftAxis from "@/graphs/leftAxis";
 import TimeAxis from "@/graphs/timeAxis";
 import RightAxis from "@/graphs/rightAxis";
 import BarGraphRender from "@/graphs/barGraphRender";
+import { ColorOptions, HistoryDataPoint, SecondaryAxisSource, SecondaryGraphType } from "@/graphs/graphTypes";
 
-export type HistoryDataPoint = {
-    secondsSinceStart: number;
-    data: number;
-    data2?: number; // second data point for overlayed line graph or stacked bar graph
-    data3?: number;
-    data4?: number;
-}
-
-export type ColorOptions = {
-    mainColor: RGBColor | HSLColor;
-    secondaryColor?: RGBColor | HSLColor;
-    tertiaryColor?: RGBColor | HSLColor;
-    quaternaryColor?: RGBColor | HSLColor;
-}
-
-export enum SecondaryGraphType {
-    None = 'none',
-    Line = 'line', // overlayed line graph
-    StackedBar = 'stacked-bar', // stacked bar graph
-}
-
-export enum SecondaryAxisSource {
-    None = 'none',
-    data2 = 'data2', // use data2 for secondary axis
-    data3 = 'data3', // use data3 for secondary axis
-    data4 = 'data4', // use data4 for secondary axis
-}
+// Keep the original import surface for existing consumers.
+export type { ColorOptions, HistoryDataPoint };
+export { SecondaryAxisSource, SecondaryGraphType };
 
 export type BarGraphProps = {
     history: HistoryDataPoint[];
