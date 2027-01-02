@@ -58,7 +58,7 @@
     "eslint-config-next": "15.5.31",
     "tailwindcss": "^4",
     "typescript": "^5",
-    "vitest": "^3.2.7"
+    "vitest": "^4.1.11"
   },
   "allowScripts": {
     "electron@45.8.3": true,
